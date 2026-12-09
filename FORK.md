@@ -4,7 +4,6 @@
 
 - 上游：`git@gitee.com:dgflash/oops-plugin-framework.git`，在本仓库的远程名为 `framework-upstream`
 - 导入基线：上游 `develop` 分支的 `6e0cfca`（修复：开窗异常、遮罩、全局事件、音频与 MVVM）
-- 导入前的独立仓库备份在 `/Users/lajoy/Documents/oops-framework-upstream-backup`（只在本机）
 
 ## 规则
 

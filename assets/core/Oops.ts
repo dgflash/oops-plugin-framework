@@ -14,7 +14,7 @@ import type { GameManager } from './game/GameManager';
 import type { LayerManager } from './gui/layer/LayerManager';
 
 /** 框架版本号 */
-export var version = '3.1.0.20260504';
+export var version = '3.2.0.20261209';
 
 /** 框架是否就绪（见 oops.ready） */
 let isReady = false;

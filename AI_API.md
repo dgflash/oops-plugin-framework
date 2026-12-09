@@ -43,7 +43,7 @@
 import { version, oops } from 'db://oops-framework/core/Oops';
 ```
 
-#### `var version = '3.1.0.20260504'`
+#### `var version = '3.2.0.20261209'`
 
 框架版本号
 
