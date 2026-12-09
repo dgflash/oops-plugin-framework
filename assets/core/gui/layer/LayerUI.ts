@@ -89,11 +89,24 @@ export class LayerUI extends Node {
         const pending = this.ui_loading.get(config.prefab);
         if (pending) return pending;
 
-        // 已显示的界面，保持原有「重复加载」拒绝行为
-        if (this.ui_nodes.has(config.prefab)) {
-            const error = `路径为【${config.prefab}】的预制重复加载`;
-            console.warn(error);
-            return Promise.reject(new Error(error));
+        const shown = this.ui_nodes.get(config.prefab);
+        if (shown) {
+            // 已显示且有效：不重复加载，直接返回现有节点（新传的参数不会生效）
+            if (shown.valid) {
+                console.warn(`路径为【${config.prefab}】的界面已显示，返回现有节点，本次参数不生效`);
+                return Promise.resolve(shown.node);
+            }
+            // 正在关闭（已 remove，节点要到帧末或关闭动画结束才真正移出）：
+            // 会销毁的界面撤掉旧登记、按新开处理（旧节点迟到的移除通知只撤它自己的登记，见 closeUi）
+            if (shown.config.destroy !== false) {
+                this.ui_nodes.delete(config.prefab);
+            }
+            else {
+                // 缓存界面复用同一个状态对象，关闭途中不能重开，等关闭完成再开
+                const error = `路径为【${config.prefab}】的缓存界面正在关闭，请在关闭完成后再打开`;
+                console.warn(error);
+                return Promise.reject(new Error(error));
+            }
         }
 
         const promise = this.doAdd(uiid, config, params);
