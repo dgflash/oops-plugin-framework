@@ -109,6 +109,17 @@ export class oops {
         isReady = true;
         readyResolve();
     }
+
+    /**
+     * 把 oops 挂到全局对象上，方便在浏览器控制台、调试桥、无头测试脚本里访问（开发调试用，发布版请勿调用）
+     * @param name 全局变量名，默认 'oops'
+     * @example
+     * oops.exposeGlobal();          // globalThis.oops
+     * oops.exposeGlobal('$oops');   // globalThis.$oops
+     */
+    static exposeGlobal(name: string = 'oops'): void {
+        (globalThis as any)[name] = oops;
+    }
 }
 
 /** 就绪前访问 storage / audio 的错误 */

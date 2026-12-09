@@ -4,6 +4,13 @@
 
 ## 未发布
 
+### 线 E：运行时可观测
+
+- **Logger 结构化日志**（`core/common/log/Logger.ts`）：新增 `info / warn / error(tag, msg, data?)`；环形缓冲 `history(n?, { level?, tag? })`（容量 500，条目 `{ t, level, tag, msg, data }`，level 过滤为最低级别）、`clearHistory()`；`addSink(fn)` 返回取消函数；`record(level, tag, msg, data?)` 只写缓冲与接收器、不输出（给控制台捕获等外部来源用）；`printing` 标记 Logger 正在调用 console（外部 console 钩子据此去重）；`enable()`。原有 `trace / logNet / logModel / logBusiness / logView / logConfig` 照旧打印，同时写入缓冲（tag 分别为 trace / net / model / business / view / config，级别 info，不论 setTags 是否打开都记录）。`disable()` 不再替换全局 console，只让 Logger 自己不输出 info / warn（error 照常输出，缓冲照常记录）；旧行为改为 `disable({ hijackConsole: true })`。原因：给运行时调试桥、MCP、无头测试读日志；关日志也不该把所有代码的 console 都吞掉。兼容：已有调用签名不变；依赖 `disable()` 屏蔽第三方 console 输出的项目要改成 `disable({ hijackConsole: true })`。
+- **新增 `module/debug/OopsDebug.ts`**：`snapshot(opt?)`（version / ready / env / scene / designSize / gui（oops.gui.list）/ views（gui.internal.list + view.part 摘要）/ ecs（实体总数、按实体名计数、系统类名）/ audio（音乐、音效开关与音量）/ res（bundle 列表、缓存资源数、默认包，取不到为 null）/ logs（最近 warn/error）/ perf（fps、drawCall））；`views()`、`ecsSummary()`、`ecsMonitor()`、`entities(type?, limit?)`、`audio()`、`perf()`；`resolveUi(key)`（key 可写注册 key、界面组件类名、预制路径、预制文件名，返回 open / loading / cached / closed 与节点）；`findNode(path)`（`<界面key>/子路径`、以界面层根为起点、`/` 开头以场景根为起点）、`pathOf(node)`、`nodeInfo(node)`、`nodeTree(pathOrUiKey, depth = 3)`。只读查询，返回纯数据。导入路径 `db://oops-framework/module/debug/OopsDebug`。兼容：纯新增。
+- **`ECSMonitorLogger` 新增 `collect()`**（及 `collectWorlds / collectSummary / collectEntityPools / collectComponentPools / collectEntityCaches`），返回各表格的原始数据，原有 `print*` 改为基于它打印（输出内容不变）；数据项接口改为导出，`ecsHelp()` 列出 `ecsMonitor.collect()`。兼容：纯新增。
+- **`oops.exposeGlobal(name = 'oops')`**：把 oops 挂到 globalThis。原有 DEBUG 下 `window.oops = oops` 保留。兼容：纯新增。
+
 ### 线 F：框架清理与 AI_API 文档
 
 - **新增 `AI_API.md`**（框架根目录，由 `npm run gen:api` 即 `tools/gen-ai-api.mjs` 生成，不要手改）：按模块列出 oops、LayerManager、gui、`@view` / `@business`、GameComponent 及其 part、CCEntity、CCView、CCBusiness、ecs 门面、Logger、OopsDebug、StorageManager、StorageDecorator、TimerManager、ResLoader、MessageManager、prefab、classname 的公开成员签名 + JSDoc 首行 + 截短示例，每节给出 `db://oops-framework/...` 导入语句。`npm run check` 新增 `api` 项（`tools/checks/api.mjs`），文档与源码不一致时报 error。原因：给 AI 一份「先查再写、不臆造」的 API 清单。兼容：纯新增；改了框架公开 API 或其 JSDoc 后要重新生成。

@@ -1050,7 +1050,7 @@ OopsDebug.snapshot 的选项
 - `audio: { music: { switch: boolean; volume: number } | null; effect: { switch: boolean; volume: number } | null } | null` — 音频开关与音量（audio 未创建时为 null）
 - `res: { bundles: string[]; assets: number; defaultBundle: string } | null` — 资源概况（取不到为 null）
 - `logs: LogEntry[]` — 最近的 warn / error 日志
-- `perf: { fps: number | null; drawCall: number | null; timeScale: number | null }` — 性能：fps 为最近一帧换算值，drawCall 为上一帧绘制调用数（取不到为 null）
+- `perf: { fps: number | null; drawCall: number | null }` — 性能：fps 为最近一帧换算值，drawCall 为上一帧绘制调用数（取不到为 null）
 
 #### `class OopsDebug`
 

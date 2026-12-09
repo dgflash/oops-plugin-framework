@@ -26,6 +26,55 @@ let names = {
     '32': '标准日志'
 };
 
+/** 文字标签（写入环形缓冲时用）：LogType → tag */
+const tagNames: { [type: number]: string } = {
+    1: 'net',
+    2: 'model',
+    4: 'business',
+    8: 'view',
+    16: 'config',
+    32: 'trace'
+};
+
+/** 日志级别（由低到高） */
+export type LogLevel = 'info' | 'warn' | 'error';
+
+const levelRank: Record<LogLevel, number> = { info: 0, warn: 1, error: 2 };
+
+/** 结构化日志条目（{@link Logger.history} 返回值、{@link Logger.addSink} 回调参数） */
+export interface LogEntry {
+    /** 时间戳（毫秒） */
+    t: number;
+    /** 级别 */
+    level: LogLevel;
+    /** 标签：logNet / logModel / logBusiness / logView / logConfig / trace 对应 net / model / business / view / config / trace；info / warn / error 由调用方指定 */
+    tag: string;
+    /** 文本消息 */
+    msg: string;
+    /** 附带数据（原样引用，不做拷贝） */
+    data?: any;
+}
+
+/** 日志接收器：每写入一条日志调用一次 */
+export type LogSink = (entry: LogEntry) => void;
+
+/** {@link Logger.history} 的过滤条件 */
+export interface LogHistoryFilter {
+    /** 最低级别：'warn' 返回 warn 与 error */
+    level?: LogLevel;
+    /** 只要这个标签 */
+    tag?: string;
+}
+
+/** {@link Logger.disable} 的选项 */
+export interface LoggerDisableOptions {
+    /** 是否连同替换全局 console.log / warn / info / time / timeEnd / table 为空函数（旧版 disable() 的行为），默认 false */
+    hijackConsole?: boolean;
+}
+
+/** 环形缓冲容量 */
+const HISTORY_CAPACITY = 500;
+
 export interface ILoggerConsole {
     trace(content: string, color: string): void;
 }
@@ -40,6 +89,11 @@ oops.log.logNet("橙色网络日志");
 oops.log.logModel("紫色数据日志");
 oops.log.logBusiness("蓝色业务日志");
 oops.log.logView("绿色视图日志");
+
+// 结构化日志：写入环形缓冲（oops.log.history()），并按级别输出到控制台
+oops.log.info('login', '登录成功', { uid: 1 });
+oops.log.warn('net', '重连中');
+oops.log.error('battle', '技能配置缺失', { skillId: 1001 });
  */
 export class Logger {
     private static _instance: Logger;
@@ -53,6 +107,21 @@ export class Logger {
 
     private tags: number = 0;
     private lc: ILoggerConsole = null!;
+    /** 已调用 disable()：不再输出 info / warn 级别到控制台（error 照常输出），缓冲与接收器不受影响 */
+    private muted = false;
+    /** 环形缓冲 */
+    private buffer: LogEntry[] = [];
+    /** 环形缓冲写入位置（buffer 满后循环覆盖） */
+    private cursor = 0;
+    /** 日志接收器 */
+    private sinks: LogSink[] = [];
+    /** 正在通过 console 输出（供外部 console 钩子判断，避免同一条日志重复记录） */
+    private _printing = false;
+
+    /** 是否正在由 Logger 自己调用 console 输出（挂 console 钩子的工具据此跳过，避免重复记录） */
+    get printing(): boolean {
+        return this._printing;
+    }
 
     /** 是否原生平台（原生平台 console 不支持 %c 颜色样式，需纯文本输出） */
     private _isNative: boolean | null = null;
@@ -68,17 +137,147 @@ export class Logger {
         return this._isNative;
     }
 
-    /** 禁用日志 */
-    disable(): void {
-        const nullFunc = () => { };
-        console.log = nullFunc;
-        console.warn = nullFunc;
-        console.info = nullFunc;
-        console.time = nullFunc;
-        console.timeEnd = nullFunc;
-        console.table = nullFunc;
+    /**
+     * 禁用日志输出：Logger 不再把 info / warn 级别（含 logNet 等分类日志）打到控制台，error 照常输出；
+     * 环形缓冲（{@link history}）和接收器（{@link addSink}）照常工作。
+     * @param opts.hijackConsole 为 true 时连同把全局 console.log / warn / info / time / timeEnd / table 替换为空函数（旧版行为，会影响所有代码的 console 输出）
+     */
+    disable(opts?: LoggerDisableOptions): void {
+        this.muted = true;
+        if (opts?.hijackConsole) {
+            const nullFunc = () => { };
+            console.log = nullFunc;
+            console.warn = nullFunc;
+            console.info = nullFunc;
+            console.time = nullFunc;
+            console.timeEnd = nullFunc;
+            console.table = nullFunc;
+        }
+    }
 
-        this.setTags();
+    /** 恢复 Logger 自身的控制台输出（不会还原被 hijackConsole 替换掉的全局 console） */
+    enable(): void {
+        this.muted = false;
+    }
+
+    /**
+     * 结构化信息日志：写入环形缓冲并输出到控制台（disable() 后不输出）
+     * @param tag  标签（模块名等，history 可按它过滤）
+     * @param msg  文本消息
+     * @param data 附带数据
+     */
+    info(tag: string, msg: string, data?: any): void {
+        this.emit('info', tag, msg, data);
+    }
+
+    /**
+     * 结构化警告日志：写入环形缓冲并用 console.warn 输出（disable() 后不输出）
+     * @param tag  标签
+     * @param msg  文本消息
+     * @param data 附带数据
+     */
+    warn(tag: string, msg: string, data?: any): void {
+        this.emit('warn', tag, msg, data);
+    }
+
+    /**
+     * 结构化错误日志：写入环形缓冲并用 console.error 输出（disable() 后仍输出）
+     * @param tag  标签
+     * @param msg  文本消息
+     * @param data 附带数据
+     */
+    error(tag: string, msg: string, data?: any): void {
+        this.emit('error', tag, msg, data);
+    }
+
+    /**
+     * 只写入环形缓冲与接收器，不输出到控制台（给控制台捕获、全局异常捕获等外部来源用）
+     * @param level 级别
+     * @param tag   标签
+     * @param msg   文本消息
+     * @param data  附带数据
+     */
+    record(level: LogLevel, tag: string, msg: string, data?: any): LogEntry {
+        const entry: LogEntry = { t: Date.now(), level, tag, msg };
+        if (data !== undefined) entry.data = data;
+        if (this.buffer.length < HISTORY_CAPACITY) {
+            this.buffer.push(entry);
+        }
+        else {
+            this.buffer[this.cursor] = entry;
+            this.cursor = (this.cursor + 1) % HISTORY_CAPACITY;
+        }
+        for (let i = 0; i < this.sinks.length; i++) {
+            try {
+                this.sinks[i](entry);
+            }
+            catch {
+                // 接收器自身出错不能影响日志调用方
+            }
+        }
+        return entry;
+    }
+
+    /**
+     * 读取最近的日志（环形缓冲，容量 500，按时间从旧到新）
+     * @param n      最多返回几条（取最新的 n 条），不传返回全部
+     * @param filter 过滤：level 为最低级别，tag 为精确匹配
+     * @example
+     * oops.log.history(20, { level: 'warn' });   // 最近 20 条 warn / error
+     */
+    history(n?: number, filter?: LogHistoryFilter): LogEntry[] {
+        const ordered = this.buffer.length < HISTORY_CAPACITY
+            ? this.buffer.slice()
+            : this.buffer.slice(this.cursor).concat(this.buffer.slice(0, this.cursor));
+        let list = ordered;
+        if (filter?.level || filter?.tag) {
+            const min = filter.level ? levelRank[filter.level] ?? 0 : 0;
+            list = ordered.filter(e => levelRank[e.level] >= min && (!filter.tag || e.tag === filter.tag));
+        }
+        if (n != null && n >= 0 && list.length > n) list = list.slice(list.length - n);
+        return list;
+    }
+
+    /** 清空环形缓冲 */
+    clearHistory(): void {
+        this.buffer = [];
+        this.cursor = 0;
+    }
+
+    /**
+     * 添加日志接收器（每写入一条日志回调一次，可用于上报、界面日志面板等）
+     * @returns 取消函数
+     */
+    addSink(fn: LogSink): () => void {
+        this.sinks.push(fn);
+        return () => {
+            const i = this.sinks.indexOf(fn);
+            if (i >= 0) this.sinks.splice(i, 1);
+        };
+    }
+
+    /** 写缓冲 + 输出到控制台 */
+    private emit(level: LogLevel, tag: string, msg: string, data?: any): void {
+        this.record(level, tag, msg, data);
+        if (this.muted && level !== 'error') return;
+        const text = `${this.getDateString()}[${tag}] ${msg}`;
+        const out = level === 'error' ? console.error : (level === 'warn' ? console.warn : console.log);
+        this._printing = true;
+        try {
+            if (data === undefined) out.call(console, text);
+            else out.call(console, text, this.isNative ? this.toNativeString(data) : data);
+        }
+        finally {
+            this._printing = false;
+        }
+    }
+
+    /** 分类日志（logNet 等）的文本摘要 */
+    private summarize(msg: any, describe?: string): { text: string; data?: any } {
+        const isText = typeof msg === 'string' || typeof msg === 'number' || typeof msg === 'boolean' || msg == null;
+        const body = isText ? String(msg) : '';
+        const text = describe ? (body ? `${describe} ${body}` : describe) : body;
+        return isText ? { text } : { text, data: msg };
     }
 
     /** 设置界面日志控制台 */
@@ -243,10 +442,25 @@ oops.log.table(object);
      * @param describe  日志标题描述
      */
     private print(tag: LogType, msg: any, color: string, describe?: string) {
-        // 标记没有打开，不打印该日志
-        if (!this.isOpen(tag)) return;
+        // 无论是否打印，都写入环形缓冲（history / sink 可查）
+        const sum = this.summarize(msg, describe);
+        this.record('info', tagNames[tag] ?? String(tag), sum.text, sum.data);
 
-        const type = names[tag];
+        // 标记没有打开或已 disable()，不打印该日志
+        if (!this.isOpen(tag) || this.muted) return;
+
+        this._printing = true;
+        try {
+            this.printConsole(tag, msg, color, describe);
+        }
+        finally {
+            this._printing = false;
+        }
+    }
+
+    /** 分类日志的控制台输出（保持原有格式） */
+    private printConsole(tag: LogType, msg: any, color: string, describe?: string) {
+        const type = (names as any)[tag];
         if (this.lc == null) {
             // 使用原始console方法，避免循环调用
             const backLog = console.log;

@@ -10,7 +10,7 @@ import { ecsWorldManager } from './world/ECSWorldManager';
 import { ecsPoolCoordinator } from './pool/ECSPoolManager';
 
 /** 监控数据项 */
-interface MonitorItem {
+export interface MonitorItem {
     /** 对象类型 */
     type: string;
     /** 活跃数 */
@@ -22,7 +22,7 @@ interface MonitorItem {
 }
 
 /** 世界监控数据项 */
-interface WorldMonitorItem {
+export interface WorldMonitorItem {
     /** 世界名称 */
     worldName: string;
     /** 活跃实体数 */
@@ -36,7 +36,7 @@ interface WorldMonitorItem {
 }
 
 /** 对象池缓存汇总 */
-interface PoolCacheSummaryItem {
+export interface PoolCacheSummaryItem {
     /** 缓存类别 */
     category: string;
     /** 池中闲置对象数 */
@@ -44,7 +44,7 @@ interface PoolCacheSummaryItem {
 }
 
 /** 池监控数据项 */
-interface PoolMonitorItem {
+export interface PoolMonitorItem {
     /** 类型名 */
     typeName: string;
     /** 活跃数 */
@@ -60,7 +60,7 @@ interface PoolMonitorItem {
 }
 
 /** 实体缓存监控项 */
-interface EntityCacheItem {
+export interface EntityCacheItem {
     /** 所属世界 */
     worldName: string;
     /** 实体名 */
@@ -69,9 +69,28 @@ interface EntityCacheItem {
     cachedCompCount: number;
 }
 
+/** {@link ECSMonitorLogger.collect} 的返回值：各打印表格对应的原始数据 */
+export interface ECSMonitorData {
+    /** 各世界实体 / 组件 / 系统统计（printWorldSummary） */
+    worlds: WorldMonitorItem[];
+    /** 全局注册（@ecs.register 未指定 world）的系统类数 */
+    globalSystemClasses: number;
+    /** 对象池闲置缓存汇总（printWorldSummary） */
+    poolCache: PoolCacheSummaryItem[];
+    /** 总体统计（printSummary） */
+    summary: MonitorItem[];
+    /** 实体池明细（printEntityPools） */
+    entityPools: PoolMonitorItem[];
+    /** 组件池明细，按 M/B/V/VC/其他 排序（printComponentPools） */
+    componentPools: PoolMonitorItem[];
+    /** 实体软移除组件缓存明细（printEntityCaches） */
+    entityCaches: EntityCacheItem[];
+}
+
 /**
  * ECS 监控日志
- * 通过控制台命令输出实体/组件/系统/对象池的统计表格，零入侵现有 ECS 逻辑
+ * 通过控制台命令输出实体/组件/系统/对象池的统计表格，零入侵现有 ECS 逻辑；
+ * {@link collect} 返回同样的数据（给调试工具 / 运行时桥用），各 print 方法基于它打印。
  */
 export class ECSMonitorLogger {
     /** 统计全局 registry.systems 中注册的系统类总数 */
@@ -126,6 +145,28 @@ export class ECSMonitorLogger {
         ];
     }
 
+    /** 收集各世界统计 */
+    collectWorlds(): WorldMonitorItem[] {
+        const worldData: WorldMonitorItem[] = [];
+        this.forEachWorld((world) => {
+            worldData.push(this.collectWorldStats(world));
+        });
+        return worldData;
+    }
+
+    /** 收集全部监控数据（与各 print 方法打印的表格一致） */
+    collect(): ECSMonitorData {
+        return {
+            worlds: this.collectWorlds(),
+            globalSystemClasses: this.countGlobalSystemClasses(),
+            poolCache: this.collectPoolCacheStats(),
+            summary: this.collectSummary(),
+            entityPools: this.collectEntityPools(),
+            componentPools: this.collectComponentPools(),
+            entityCaches: this.collectEntityCaches(),
+        };
+    }
+
     /** 遍历所有世界 */
     private forEachWorld(fn: (world: ECSWorld) => void): void {
         ecsWorldManager.worlds.forEach(fn);
@@ -135,11 +176,7 @@ export class ECSMonitorLogger {
      * 打印各世界实体/系统/组件统计，以及全局对象池组件缓存汇总
      */
     printWorldSummary(): void {
-        const worldData: WorldMonitorItem[] = [];
-        this.forEachWorld((world) => {
-            worldData.push(this.collectWorldStats(world));
-        });
-
+        const worldData = this.collectWorlds();
         const globalSystems = this.countGlobalSystemClasses();
         const poolCache = this.collectPoolCacheStats();
         const totalSoftCache = worldData.reduce((sum, row) => sum + row.softCachedComponents, 0);
@@ -164,6 +201,13 @@ export class ECSMonitorLogger {
      * 打印 ECS 总体统计表格（汇总所有世界）
      */
     printSummary(): void {
+        const data = this.collectSummary();
+        console.log('%c[ECS Monitor] 总体统计（所有世界合计）', 'color:#fff;background:#3a5fcd;padding:2px 8px;border-radius:4px;font-weight:bold;');
+        console.table(data);
+    }
+
+    /** 收集 ECS 总体统计（汇总所有世界） */
+    collectSummary(): MonitorItem[] {
         const data: MonitorItem[] = [];
         let totalEntities = 0;
         let totalActiveComps = 0;
@@ -223,15 +267,25 @@ export class ECSMonitorLogger {
             cached: 0,
             total: globalSystemClasses,
         });
-
-        console.log('%c[ECS Monitor] 总体统计（所有世界合计）', 'color:#fff;background:#3a5fcd;padding:2px 8px;border-radius:4px;font-weight:bold;');
-        console.table(data);
+        return data;
     }
 
     /**
      * 打印实体池明细表格
      */
     printEntityPools(): void {
+        const data = this.collectEntityPools();
+        if (data.length === 0) {
+            console.log('%c[ECS Monitor] 暂无实体池数据', 'color:#ee7700;');
+            return;
+        }
+
+        console.log('%c[ECS Monitor] 实体池明细', 'color:#fff;background:#3a5fcd;padding:2px 8px;border-radius:4px;font-weight:bold;');
+        console.table(data);
+    }
+
+    /** 收集实体池明细 */
+    collectEntityPools(): PoolMonitorItem[] {
         const data: PoolMonitorItem[] = [];
         const poolMetrics = ecsPoolCoordinator.getAllMetrics();
         const entityNames = new Set(registry.entityCtors.values());
@@ -254,14 +308,7 @@ export class ECSMonitorLogger {
                 });
             }
         });
-
-        if (data.length === 0) {
-            console.log('%c[ECS Monitor] 暂无实体池数据', 'color:#ee7700;');
-            return;
-        }
-
-        console.log('%c[ECS Monitor] 实体池明细', 'color:#fff;background:#3a5fcd;padding:2px 8px;border-radius:4px;font-weight:bold;');
-        console.table(data);
+        return data;
     }
 
     /**
@@ -281,6 +328,13 @@ export class ECSMonitorLogger {
      * 打印组件池明细表格（按 M/B/V/VC/其他 分类排序）
      */
     printComponentPools(): void {
+        const data = this.collectComponentPools();
+        console.log('%c[ECS Monitor] 组件池明细', 'color:#fff;background:#3a5fcd;padding:2px 8px;border-radius:4px;font-weight:bold;');
+        console.table(data);
+    }
+
+    /** 收集组件池明细（按 M/B/V/VC/其他 分类排序） */
+    collectComponentPools(): PoolMonitorItem[] {
         const data: PoolMonitorItem[] = [];
         const poolMetrics = ecsPoolCoordinator.getAllMetrics();
         const compDataList: { item: PoolMonitorItem; weight: number }[] = [];
@@ -325,15 +379,25 @@ export class ECSMonitorLogger {
         });
 
         compDataList.forEach(({ item }) => data.push(item));
-
-        console.log('%c[ECS Monitor] 组件池明细', 'color:#fff;background:#3a5fcd;padding:2px 8px;border-radius:4px;font-weight:bold;');
-        console.table(data);
+        return data;
     }
 
     /**
      * 打印实体组件缓存明细（isRecycle=false 缓存的组件）
      */
     printEntityCaches(): void {
+        const data = this.collectEntityCaches();
+        if (data.length === 0) {
+            console.log('%c[ECS Monitor] 暂无实体组件缓存', 'color:#00aa00;');
+            return;
+        }
+
+        console.log('%c[ECS Monitor] 实体组件缓存明细 (isRecycle=false)', 'color:#fff;background:#ee7700;padding:2px 8px;border-radius:4px;font-weight:bold;');
+        console.table(data);
+    }
+
+    /** 收集实体组件缓存明细（isRecycle=false 缓存的组件） */
+    collectEntityCaches(): EntityCacheItem[] {
         const data: EntityCacheItem[] = [];
 
         this.forEachWorld((world) => {
@@ -348,14 +412,7 @@ export class ECSMonitorLogger {
                 }
             });
         });
-
-        if (data.length === 0) {
-            console.log('%c[ECS Monitor] 暂无实体组件缓存', 'color:#00aa00;');
-            return;
-        }
-
-        console.log('%c[ECS Monitor] 实体组件缓存明细 (isRecycle=false)', 'color:#fff;background:#ee7700;padding:2px 8px;border-radius:4px;font-weight:bold;');
-        console.table(data);
+        return data;
     }
 
     /**
@@ -394,6 +451,7 @@ if (typeof window !== 'undefined') {
                 { command: 'ecsEntityPools()', description: '打印实体池明细（命中/未命中/缓存统计）' },
                 { command: 'ecsCompPools()', description: '打印组件池明细（命中/未命中/缓存统计）' },
                 { command: 'ecsEntityCaches()', description: '打印实体软移除组件缓存明细' },
+                { command: 'ecsMonitor.collect()', description: '返回全部监控数据（不打印）' },
                 { command: 'ecsHelp()', description: '显示此帮助信息' },
             ]);
         },
