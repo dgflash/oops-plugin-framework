@@ -13,7 +13,7 @@
 
 ### 线 F：框架清理与 AI_API 文档
 
-- **删除已废弃的特效回收组件**（`libs/animator-effect/`）：`EffectSingleCase`、`EffectFinishedRelease`、`2d/SpineFinishedRelease`（三者早已标 `@deprecated`，注释建议改用 `GameNodePool`），以及只被它们用到的 `EffectDelayRelease`、`EffectEvent`，连同 .meta。`Effect2DFollow3D`、`2d/Ambilight`、`2d/FlashSpine`、`2d/FlashSprite` 不依赖它们，保留。原因：全仓库无 import、无 uuid 引用。兼容：用到这几个类的外部项目改用 `core/common/pool/GameNodePool` 或 `GamePartNodePool` 自己管理特效节点。
+- **删除整个 `libs/animator-effect/`**：已废弃的特效回收组件 `EffectSingleCase`、`EffectFinishedRelease`、`2d/SpineFinishedRelease`（早已标 `@deprecated`，注释建议改用 `GameNodePool`）和只被它们用到的 `EffectDelayRelease`、`EffectEvent`；以及没人用的 `Effect2DFollow3D`（2D 节点跟随 3D 节点）、`2d/Ambilight`、`2d/FlashSpine`、`2d/FlashSprite`，连同 .meta 和目录说明。原因：全仓库无 import、无 uuid 引用。`module/common/part/animator-effect/`（GamePartNodePool 用的自动回收组件）是另一个目录，不受影响。兼容：用到这些类的外部项目改用 `core/common/pool/GameNodePool` 或 `GamePartNodePool`，跟随、闪白、流光效果需自带实现。
 - **删除 `module/common/CCViewVM.ts`**：注释写着「兼容老版本」，只是 `CCView` 打开 `mvvm = true` 的别名，无引用。兼容：改成继承 `CCView` 并写 `protected mvvm = true`。
 - **删除 `libs/extension/ArrayExt.ts`**：给全局 `Array.prototype` 加了 remove、first、last、max、distinct、sum、orderBy、binarySearch 等 20 个方法，全仓库无调用（删掉后类型检查 0 错误）。原因：改写全局原型，易和第三方库冲突，也让 AI 误以为是标准数组方法。兼容：需要时用 `core/utils/ArrayUtil` 或数组原生方法。`NodeExt`、`NodeDragExt`、`DateExt`、`DirectorExt` 虽没有 import，但 demo 和框架在用它们加的属性（`node.uiSprite`、`node.draggable`、`date.format()`、`GameManager.setTimeScale` 用的 `director.globalGameTimeScale`），保留。
 - **删除误提交的构建残留**：4 个 `.DS_Store`、`tsconfig.tsbuildinfo`、`temp/declarations/*`（`.gitignore` 本来就忽略 `temp/`），`.gitignore` 补上 `.DS_Store`、`*.tsbuildinfo`。框架根目录的 `tsconfig.json` 保留（oops VSCode 工具的模块排除面板会写它的 exclude）。兼容：无运行时影响。
