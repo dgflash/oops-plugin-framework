@@ -150,6 +150,10 @@ export class ECSEntity {
             if (ctor.tid === -1) {
                 throw Error(`【${this.name}】实体【${ctor.compName}】组件未注册`);
             }
+            // cc 组件（注册时 canNew=false）不能由框架 new；已挂着（直接返回已有实例）或软移除缓存里有实例（原样恢复）时放行
+            if (ctor.canNew === false && !this.compTid2Obj.has(compTid) && !(this.mask.has(compTid) && !isReAdd)) {
+                throw Error(`【${this.name}】实体：${ctor.compName} 是 cc 组件，请用 addUi/addPrefab 或 ent.add(实例)`);
+            }
             if (this.mask.has(compTid)) { // 判断是否有该组件，如果有则先移除
                 if (isReAdd) {
                     this.remove(ctor);

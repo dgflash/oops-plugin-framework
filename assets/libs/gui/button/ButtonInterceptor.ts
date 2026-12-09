@@ -213,7 +213,7 @@ export class ButtonInterceptor {
      * @param config 按钮音效配置
      */
     private playButtonSound(config: IButtonSoundConfig): void {
-        if (typeof oops !== 'undefined' && oops.audio) {
+        if (typeof oops !== 'undefined' && oops.isReady && oops.audio) {
             oops.audio.playEffect(config.clip);
         }
     }

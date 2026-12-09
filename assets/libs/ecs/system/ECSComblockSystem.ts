@@ -3,6 +3,20 @@ import type { ECSEntity } from '../entity/ECSEntity';
 import type { ECSGroup } from '../query/ECSGroup';
 import type { ECSWorld } from '../world/ECSWorld';
 
+/**
+ * 从 proto 沿原型链向上查找 name 方法，到 ECSComblockSystem.prototype 为止（不含）
+ * @param proto 系统实例的原型
+ * @param name  钩子方法名
+ */
+function hasHook(proto: object | null, name: string): boolean {
+    const stop = ECSComblockSystem.prototype;
+    while (proto && proto !== stop && proto !== Object.prototype) {
+        if (Object.prototype.hasOwnProperty.call(proto, name)) return true;
+        proto = Object.getPrototypeOf(proto);
+    }
+    return false;
+}
+
 /** 继承此类实现具体业务逻辑的系统 */
 export abstract class ECSComblockSystem<E extends ECSEntity = ECSEntity> {
     /** 注册标记：@ecs.register 据此识别为系统类而非实体/组件 */
@@ -50,12 +64,13 @@ export abstract class ECSComblockSystem<E extends ECSEntity = ECSEntity> {
      * 因此 group 的创建推迟到 {@link bindWorld}，由 RootSystem.init 按其所属世界调用。
      */
     constructor() {
-        const hasOwnProperty = Object.hasOwnProperty;
+        // 沿原型链向上找到 ECSComblockSystem.prototype 为止：
+        // 钩子写在中间基类上（子类继承而不重写）也能识别
         const prototype = Object.getPrototypeOf(this);
-        const hasEntityEnter = hasOwnProperty.call(prototype, 'entityEnter');
-        const hasEntityRemove = hasOwnProperty.call(prototype, 'entityRemove');
-        const hasFirstUpdate = hasOwnProperty.call(prototype, 'firstUpdate');
-        const hasUpdate = hasOwnProperty.call(prototype, 'update');
+        const hasEntityEnter = hasHook(prototype, 'entityEnter');
+        const hasEntityRemove = hasHook(prototype, 'entityRemove');
+        const hasFirstUpdate = hasHook(prototype, 'firstUpdate');
+        const hasUpdate = hasHook(prototype, 'update');
 
         // 被动系统不参与每帧 update / firstUpdate，只通过 entityEnter/entityRemove 响应实体变化
         const passive = this.isPassiveSystem();

@@ -35,3 +35,11 @@ export function classname(name: string): ClassDecorator {
 export function getClassName(ctor: Function): string {
     return (ctor as any)[CLASS_NAME_KEY] || ctor.name;
 }
+
+/**
+ * 类自身是否用 @classname / @business 注册过名字（不看父类继承来的注册名）
+ * @param ctor 类构造函数
+ */
+export function hasClassName(ctor: Function): boolean {
+    return Object.prototype.hasOwnProperty.call(ctor, CLASS_NAME_KEY);
+}

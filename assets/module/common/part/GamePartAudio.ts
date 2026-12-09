@@ -26,12 +26,12 @@ export class GamePartAudio extends GamePartBase {
 
     /** 检查音乐功能是否启用 */
     private isMusicEnabled(): boolean {
-        return oops.audio?.music?.getSwitch?.() ?? true;
+        return oops.isReady ? (oops.audio?.music?.getSwitch?.() ?? true) : true;
     }
 
     /** 检查音效功能是否启用 */
     private isEffectEnabled(): boolean {
-        return oops.audio?.effect?.getSwitch?.() ?? true;
+        return oops.isReady ? (oops.audio?.effect?.getSwitch?.() ?? true) : true;
     }
 
     /** 播放背景音乐

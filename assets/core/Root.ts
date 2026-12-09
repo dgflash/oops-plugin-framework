@@ -74,7 +74,7 @@ export class Root extends Component {
 
             // 本地存储模块
             oops.storage = new StorageManager();
-            const security: IStorageSecurity = new StorageSecuritySimple(); // new StorageSecurityCrypto();
+            const security: IStorageSecurity = new StorageSecuritySimple(); // 需要强加密时换成自己实现的 IStorageSecurity
             security.key = oops.config.game.localDataKey;
             security.iv = oops.config.game.localDataIv;
             oops.storage.init(security);
@@ -97,6 +97,10 @@ export class Root extends Component {
             oops.config.game.stats ? profiler.showStats() : profiler.hideStats();
             // 初始化每秒传输帧数
             game.frameRate = oops.config.game.frameRate;
+
+            // 框架就绪：storage / audio / gui 层都已可用。必须在 init()、run() 之前标记，
+            // 业务在 initGui / initEcsSystem / run 里就会用到 storage（开发版就绪前访问会抛错）
+            oops.markReady();
 
             this.enabled = true;
             this.init();

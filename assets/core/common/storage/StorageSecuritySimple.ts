@@ -5,10 +5,8 @@ import type { IStorageSecurity } from './StorageManager';
  * 
  * 优点：
  * 1、代码体积小
- * 2、不依赖第三方库，使用这套方案可删除
- *    StorageSecurityCrypto.ts
- *    EncryptUtil.ts
- *    package.json 中的crypto依赖减小包体
+ * 2、不依赖第三方库（原先基于 crypto-es 的 StorageSecurityCrypto / EncryptUtil 已从框架移除；
+ *    需要强加密时自行实现 IStorageSecurity 并在 Root 中替换）
  * 3、使用异或加密算法，跨平台兼容性好
  * 4、完美支持所有 Unicode 字符（包括 emoji）
  * 5、性能优化：使用数组缓冲区，减少字符串拼接开销

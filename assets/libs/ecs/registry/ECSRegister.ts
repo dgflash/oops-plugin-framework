@@ -27,6 +27,7 @@ export function register<T extends ECSEntity | IComp | ECSComblockSystem>(
             s?: boolean;
             tid?: number;
             compName?: string;
+            canNew?: boolean;
         };
 
         // 注册系统：world 可用第二参（系统无 canNew）或第三参指定；不传 → 全局表
@@ -54,6 +55,8 @@ export function register<T extends ECSEntity | IComp | ECSComblockSystem>(
             if (ctorAny.tid === -1) {
                 ctorAny.tid = registry.compTid++;
                 ctorAny.compName = name;
+                // 记下能否由框架 new：cc 组件传 false，ECSEntity.add(类) 据此给出明确报错
+                ctorAny.canNew = canNewOrWorld !== false;
                 registry.compCtors.push(ctor as CompCtor<IComp>);
                 ecsWorldManager.registerComponentSlot(ctorAny.tid);
             }

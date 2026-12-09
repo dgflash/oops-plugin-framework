@@ -9,6 +9,36 @@ import type { UIParam } from './LayerUIElement';
 import { LayerUIElement, UIState } from './LayerUIElement';
 import type { UIConfig } from './UIConfig';
 
+/** 界面状态快照（{@link LayerUI.snapshot} / LayerManager.list 返回值） */
+export interface LayerUISnapshot {
+    /** 界面唯一关键字（打开时用的 uiid） */
+    key: string;
+    /** 所在界面层名 */
+    layer: string;
+    /** 预制路径 */
+    prefab: string;
+    /** 资源包名 */
+    bundle: string;
+    /** loading：下载 / 初始化中（含模式窗口排队）；open：已打开；cached：已关闭但缓存着（destroy: false） */
+    state: 'loading' | 'open' | 'cached';
+    /** 界面节点在场景中的路径（没有节点时为空串） */
+    nodePath: string;
+}
+
+/** 取节点在场景树中的路径（不含场景根） */
+export function getNodePath(node: Node | null | undefined): string {
+    if (!node) return '';
+    const names: string[] = [];
+    let cur: Node | null = node;
+    while (cur && cur.parent) {
+        names.unshift(cur.name);
+        cur = cur.parent;
+    }
+    // 没挂到场景上（预载未显示、缓存中）的节点，路径从它自己的根开始
+    if (cur && cur === node) return node.name;
+    return names.join('/');
+}
+
 /** 界面层对象 */
 export class LayerUI extends Node {
     /** 全局窗口打开失败事件 */
@@ -20,7 +50,7 @@ export class LayerUI extends Node {
     /** 被移除的界面缓存数据 */
     protected ui_cache = new Map<string, UIState>();
     /** 正在加载中的界面 Promise（用于并发去重，避免狂点按钮触发重复加载） */
-    protected ui_loading = new Map<string, Promise<Node>>();
+    protected ui_loading = new Map<string, Promise<Node | null>>();
     /** 缓存界面的最大数量限制 */
     protected readonly MAX_CACHE_SIZE = 10;
 
@@ -52,9 +82,9 @@ export class LayerUI extends Node {
      * @param uiid       窗口唯一标识
      * @param config     界面配置数据
      * @param params     自定义参数
-     * @returns ture为成功,false为失败
+     * @returns 界面节点；加载途中被 remove 掉（或排队时被移除）时兑现为 null
      */
-    add(uiid: Uiid, config: UIConfig, params?: UIParam): Promise<Node> {
+    add(uiid: Uiid, config: UIConfig, params?: UIParam): Promise<Node | null> {
         // 并发去重：同一预制正在加载中时复用同一个 Promise，避免重复加载
         const pending = this.ui_loading.get(config.prefab);
         if (pending) return pending;
@@ -74,13 +104,13 @@ export class LayerUI extends Node {
     }
 
     /** 实际执行界面加载流程 */
-    private async doAdd(uiid: Uiid, config: UIConfig, params?: UIParam): Promise<Node> {
+    private async doAdd(uiid: Uiid, config: UIConfig, params?: UIParam): Promise<Node | null> {
         try {
             // 检查缓存中是否存界面
             const state = this.initUIConfig(uiid, config, params);
             await this.load(state);
             // 加载或初始化途中被 remove 了，不算失败，也不能把已取消的节点交给调用方再显示
-            if (!state.valid) return null!;
+            if (!state.valid) return null;
             if (state.node) {
                 return state.node;
             }
@@ -117,7 +147,7 @@ export class LayerUI extends Node {
      * @param state        显示参数
      * @param bundle     远程资源包名，如果为空就是默认本地资源包
      */
-    protected async load(state: UIState): Promise<Node> {
+    protected async load(state: UIState): Promise<Node | null> {
         // 首次加载：拉取预制并实例化节点
         if (state.node == null) {
             let timerId: any = null;
@@ -137,7 +167,7 @@ export class LayerUI extends Node {
                     if (res) res.decRef();
                     // 没有节点就等不到 onChildRemoved，登记得在这里撤掉，否则 has() 永远为真（Dialog 层还会一直堵着）
                     if (this.ui_nodes.get(state.config.prefab) === state) this.closeUi(state);
-                    return null!;
+                    return null;
                 }
 
                 if (res) {
@@ -308,6 +338,37 @@ export class LayerUI extends Node {
      */
     hasCache(prefabPath: string): boolean {
         return this.ui_cache.has(prefabPath);
+    }
+
+    /**
+     * 当前层所有界面的状态快照（只读，供调试 / 工具查询）
+     * 读 ui_nodes（打开 / 加载中）、ui_loading（加载中）、ui_cache（缓存中）
+     */
+    snapshot(): LayerUISnapshot[] {
+        const result: LayerUISnapshot[] = [];
+        const seen = new Set<string>();
+        this.ui_nodes.forEach((state, prefab) => {
+            seen.add(prefab);
+            const loading = this.ui_loading.has(prefab) || !state.node || !state.valid;
+            result.push(this.toSnapshot(state, loading ? 'loading' : 'open'));
+        });
+        this.ui_cache.forEach((state, prefab) => {
+            if (seen.has(prefab)) return;
+            result.push(this.toSnapshot(state, 'cached'));
+        });
+        return result;
+    }
+
+    /** 由界面状态生成快照项 */
+    protected toSnapshot(state: UIState, kind: LayerUISnapshot['state']): LayerUISnapshot {
+        return {
+            key: state.uiid,
+            layer: this.name,
+            prefab: state.config.prefab,
+            bundle: state.config.bundle ?? resLoader.defaultBundleName,
+            state: kind,
+            nodePath: getNodePath(state.node)
+        };
     }
 
     /**

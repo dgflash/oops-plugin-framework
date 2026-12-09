@@ -6,6 +6,10 @@ import { assetManager, Color, ImageAsset, sys, Texture2D } from 'cc';
 export class ImageUtil {
     /**
      * 获取纹理中指定像素的颜色，原点为左上角，从像素 (1, 1) 开始。
+     *
+     * **仅支持 Web 平台**（借助 canvas 读像素）。原生平台的 Texture2D 没有读像素的 API
+     * （原先调用的 `Texture2D.getPixel` 在引擎里并不存在），此时打印警告并返回透明色 (0, 0, 0, 0)。
+     * 原生端确需读像素时，请先把内容渲染到 RenderTexture 再用 `RenderTexture.readPixels`。
      * @param texture 纹理
      * @param x x 坐标
      * @param y y 坐标
@@ -39,11 +43,13 @@ cc.color(50, 100, 123, 255);
         return color;
     }
 
-    private static getPixelColorForNative(texture: Texture2D, x: number, y: number): Color {
-        const height = texture.height;
-        const pixels = texture.getPixel(x - 1, height - y);
-        if (pixels) {
-            return new Color(pixels.r, pixels.g, pixels.b, pixels.a);
+    private static nativePixelWarned = false;
+
+    /** 原生平台不支持读取 Texture2D 像素，见 {@link getPixelColor} 说明 */
+    private static getPixelColorForNative(_texture: Texture2D, _x: number, _y: number): Color {
+        if (!ImageUtil.nativePixelWarned) {
+            ImageUtil.nativePixelWarned = true;
+            console.warn('[ImageUtil] getPixelColor 仅支持 Web 平台，原生平台请改用 RenderTexture.readPixels');
         }
         return new Color(0, 0, 0, 0);
     }
@@ -227,7 +233,7 @@ cc.color(50, 100, 123, 255);
             const type = /image\/\w+/.exec(strings[0])?.[0] || 'image/png';
             const base64Data = strings[1] || base64;
             const bytes = ImageUtil.base64ToUint8Array(base64Data);
-            return new Blob([bytes], { type: type });
+            return new Blob([bytes.buffer as ArrayBuffer], { type: type });
         }
         catch (e) {
             console.warn('Failed to convert base64 to blob:', e);

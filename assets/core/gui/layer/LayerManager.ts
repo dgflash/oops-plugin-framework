@@ -7,11 +7,16 @@ import { LayerGame } from './LayerGame';
 import { LayerHelper } from './LayerHelper';
 import { LayerNotify } from './LayerNotify';
 import { LayerPopUp } from './LayerPopup';
+import type { LayerUISnapshot } from './LayerUI';
 import { LayerUI } from './LayerUI';
 import type { UIParam } from './LayerUIElement';
 import { LayerUIElement } from './LayerUIElement';
 import type { UIConfig } from './UIConfig';
 import { ScreenAdapter } from './ScreenAdapter';
+import type { GameComponent } from '../../../module/common/GameComponent';
+
+/** 界面组件 onAdded(data) 第一个参数的类型；没有 onAdded 时为 any */
+export type ViewData<T> = T extends { onAdded(data: infer D, ...args: any[]): any } ? D : any;
 
 /** 界面层级管理器 */
 export class LayerManager {
@@ -149,13 +154,17 @@ export class LayerManager {
         this.notify.waitClose();
     }
 
-    /** 获取界面信息 */
-    private getInfo(uiid: Uiid): { key: string; config: UIConfig } {
-        let key = '';
-        let config: UIConfig = null!;
+    /**
+     * 获取界面信息
+     * @returns 界面关键字与配置；未注册（配置不存在）时返回 null
+     */
+    private getInfo(uiid: Uiid): { key: string; config: UIConfig } | null {
+        let key: string | undefined;
+        let config: UIConfig | undefined;
 
         // 界面配置
         if (typeof uiid === 'object') {
+            if (uiid == null) return null;
             key = uiid.bundle + '_' + uiid.prefab;
             config = gui.internal.getConfig(key);
             if (config == null) {
@@ -165,25 +174,51 @@ export class LayerManager {
         }
         // 界面对象 - 配合gui.register使用
         else if (uiid instanceof Function) {
-            //@ts-ignore
-            key = uiid[gui.internal.GUI_KEY];
+            key = (uiid as any)[gui.internal.GUI_KEY];
+            if (key == null) return null;
             config = gui.internal.getConfig(key);
         }
         // 界面唯一标记
         else {
+            if (uiid == null) return null;
             key = uiid.toString();
             config = gui.internal.getConfig(key);
-            if (config == null) {
-                console.error(`打开编号为【${uiid}】的界面失败，配置信息不存在`);
-            }
         }
+        if (config == null) return null;
         return { key, config };
     }
 
+    /** 界面编号的可读描述（日志用） */
+    private describe(uiid: Uiid): string {
+        if (uiid instanceof Function) return uiid.name || '匿名界面组件';
+        if (uiid != null && typeof uiid === 'object') return uiid.prefab;
+        return String(uiid);
+    }
+
     /**
-     * 同步打开一个窗口
-     * @param uiid          窗口唯一编号
+     * 取界面信息与所在界面层；找不到时按 action 打警告并返回 null
+     * @param uiid   界面编号
+     * @param action 操作名（日志用）；不传则静默
+     */
+    private resolve(uiid: Uiid, action?: string): { key: string; config: UIConfig; layer: LayerUI } | null {
+        const info = this.getInfo(uiid);
+        if (info == null) {
+            if (action) warn(`[OopsFramework] ${action}界面【${this.describe(uiid)}】失败：界面未注册（检查 gui.register / @view 或 oops.gui.init 配置）`);
+            return null;
+        }
+        const layer = this.uiLayers.get(info.config.layer);
+        if (!layer) {
+            if (action) warn(`[OopsFramework] ${action}界面【${this.describe(uiid)}】失败：界面层【${info.config.layer}】不存在`);
+            return null;
+        }
+        return { key: info.key, config: info.config, layer };
+    }
+
+    /**
+     * 打开一个窗口
+     * @param uiid          窗口唯一编号（编号 / 配置对象 / gui.register 注册的组件类）
      * @param param         窗口参数
+     * @returns 界面节点；加载途中被移除、或模式窗口排队时被移除，兑现为 null；界面未注册或界面层不存在时 reject
      * @example
     var uic: UICallbacks = {
         onAdded: (node: Node, params: any) => {
@@ -195,19 +230,19 @@ export class LayerManager {
     };
     oops.gui.open(UIID.Loading);
      */
-    open(uiid: Uiid, param?: UIParam): Promise<Node> {
+    open(uiid: Uiid, param?: UIParam): Promise<Node | null> {
         const info = this.getInfo(uiid);
 
         // 配置不存在时直接拒绝，避免 Promise 永久挂起
-        if (info.config == null) {
-            const error = `打开编号为【${uiid}】的界面失败，配置信息不存在`;
+        if (info == null) {
+            const error = `打开界面【${this.describe(uiid)}】失败，配置信息不存在（检查 gui.register / @view 或 oops.gui.init 配置）`;
             console.error(error);
             return Promise.reject(new Error(error));
         }
 
         const layer = this.uiLayers.get(info.config.layer);
         if (!layer) {
-            const error = `打开编号为【${uiid}】的界面失败，界面层【${info.config.layer}】不存在`;
+            const error = `打开界面【${this.describe(uiid)}】失败，界面层【${info.config.layer}】不存在`;
             console.error(error);
             return Promise.reject(new Error(error));
         }
@@ -215,50 +250,93 @@ export class LayerManager {
         return layer.add(info.key, info.config, param);
     }
 
-    /** 显示指定界面 */
-    show(uiid: Uiid) {
-        const info = this.getInfo(uiid);
-        const layer = this.uiLayers.get(info.config.layer);
-        if (layer) {
-            layer.show(info.config.prefab);
-        }
-        else {
-            console.error(`打开编号为【${uiid}】的界面失败，界面层不存在`);
-        }
+    /**
+     * 按组件类打开界面，返回界面上的该组件（类型安全版 open）
+     * @param ctor  用 gui.register / @view 注册的界面组件类
+     * @param data  传给界面 onAdded(data) 的参数，类型从组件的 onAdded 第一个参数推断
+     * @param opts  其余打开参数（preload、onAdded、onBeforeRemove、onRemoved）
+     * @returns 界面组件；加载途中被移除或预制上没有该组件时为 null；界面未注册时 reject
+     * @example
+     * const view = await oops.gui.openView(DemoGuiPop, { title: '提示' });
+     * view?.refresh();
+     */
+    async openView<T extends GameComponent>(
+        ctor: OopsFramework.GameComponentCtor<T>,
+        data?: ViewData<T>,
+        opts?: Omit<UIParam, 'data'>
+    ): Promise<T | null> {
+        const node = await this.open(ctor, { ...opts, data });
+        if (!node) return null;
+        const comp = node.getComponent(ctor);
+        if (!comp) warn(`[OopsFramework] 界面【${this.describe(ctor)}】的预制根节点上没有挂 ${ctor.name} 组件`);
+        return comp ?? null;
     }
 
     /**
-     * 移除指定标识的窗口
+     * 按组件类关闭界面（等同 remove(ctor)）
+     * @param ctor 用 gui.register / @view 注册的界面组件类
+     */
+    closeView(ctor: OopsFramework.GameComponentCtor): void {
+        this.remove(ctor);
+    }
+
+    /**
+     * 按组件类取已打开界面上的该组件
+     * @param ctor 用 gui.register / @view 注册的界面组件类
+     * @returns 界面组件；没打开、还在加载或未注册时为 null
+     */
+    getView<T extends GameComponent>(ctor: OopsFramework.GameComponentCtor<T>): T | null {
+        const node = this.get(ctor);
+        return node?.getComponent(ctor) ?? null;
+    }
+
+    /**
+     * 按组件类判断界面是否已打开（节点已创建；还在加载中为 false，用 has 判断「打开或加载中」）
+     * @param ctor 用 gui.register / @view 注册的界面组件类
+     */
+    isViewOpen(ctor: OopsFramework.GameComponentCtor): boolean {
+        return this.get(ctor) != null;
+    }
+
+    /**
+     * 列出所有界面层里的界面状态（打开中 / 加载中 / 缓存中），供调试与工具查询
+     * @example
+     * console.table(oops.gui.list());
+     */
+    list(): LayerUISnapshot[] {
+        const result: LayerUISnapshot[] = [];
+        this.uiLayers.forEach((layer: LayerUI) => {
+            result.push(...layer.snapshot());
+        });
+        return result;
+    }
+
+    /** 显示指定界面（未注册时警告后返回） */
+    show(uiid: Uiid) {
+        const r = this.resolve(uiid, '显示');
+        if (r) r.layer.show(r.config.prefab);
+    }
+
+    /**
+     * 移除指定标识的窗口（未注册时警告后返回）
      * @param uiid         窗口唯一标识
      * @example
      * oops.gui.remove(UIID.Loading);
      */
     remove(uiid: Uiid) {
-        const info = this.getInfo(uiid);
-        const layer = this.uiLayers.get(info.config.layer);
-        if (layer) {
-            layer.remove(info.config.prefab);
-        }
-        else {
-            console.error(`移除编号为【${uiid}】的界面失败，界面层不存在`);
-        }
+        const r = this.resolve(uiid, '移除');
+        if (r) r.layer.remove(r.config.prefab);
     }
 
     /**
-     * 清理指定界面的缓存
+     * 清理指定界面的缓存（未注册时警告后返回）
      * @param uiid         窗口唯一标识
      * @example
      * oops.gui.removeCache(UIID.Loading);
      */
     removeCache(uiid: Uiid) {
-        const info = this.getInfo(uiid);
-        const layer = this.uiLayers.get(info.config.layer);
-        if (layer) {
-            layer.removeCache(info.config.prefab);
-        }
-        else {
-            console.error(`移除编号为【${uiid}】的界面失败，界面层不存在`);
-        }
+        const r = this.resolve(uiid, '清理缓存');
+        if (r) r.layer.removeCache(r.config.prefab);
     }
 
     /**
@@ -273,14 +351,12 @@ export class LayerManager {
             if (comp && comp.state) {
                 // 释放显示的界面
                 if (node.parent) {
-                    const uiid = gui.internal.getConfig(comp.state.uiid);
-                    this.remove(uiid);
+                    this.remove(comp.state.uiid);
                 }
                 // 释放缓存中的界面
                 else {
                     const layer = this.uiLayers.get(comp.state.config.layer);
                     if (layer) {
-                        // @ts-ignore 注：不对外使用
                         layer.removeCache(comp.state.config.prefab);
                     }
                 }
@@ -297,70 +373,45 @@ export class LayerManager {
      * @param removeUiId  移除场景编号
      * @param openUiid    新打开场景编号
      * @param param       新打开场景参数
+     * @returns 新界面节点；打开途中被移除时为 null（见 {@link open}）
      */
-    async replace(removeUiId: Uiid, openUiid: Uiid, param?: UIParam): Promise<Node> {
+    async replace(removeUiId: Uiid, openUiid: Uiid, param?: UIParam): Promise<Node | null> {
         const node = await this.open(openUiid, param);
         this.remove(removeUiId);
         return node;
     }
 
     /**
-     * 缓存中是否存在指定标识的窗口
+     * 是否存在指定标识的窗口（打开中或加载中；未注册返回 false）
      * @param uiid 窗口唯一标识
      * @example
      * oops.gui.has(UIID.Loading);
      */
     has(uiid: Uiid): boolean {
-        const info = this.getInfo(uiid);
-        let result = false;
-        const layer = this.uiLayers.get(info.config.layer);
-        if (layer) {
-            result = layer.has(info.config.prefab);
-        }
-        else {
-            console.error(`验证编号为【${uiid}】的界面失败，界面层不存在`);
-        }
-
-        return result;
+        const r = this.resolve(uiid);
+        return r ? r.layer.has(r.config.prefab) : false;
     }
 
     /**
-     * 界面缓存中是否存在指定标识的窗口（用于 destroy: false 的界面）
+     * 界面缓存中是否存在指定标识的窗口（用于 destroy: false 的界面；未注册时警告并返回 false）
      * @param uiid 窗口唯一标识
      * @example
-     * oops.gui.isCached(UIID.Loading);
+     * oops.gui.hasCache(UIID.Loading);
      */
     hasCache(uiid: Uiid): boolean {
-        const info = this.getInfo(uiid);
-        let result = false;
-        const layer = this.uiLayers.get(info.config.layer);
-        if (layer) {
-            result = layer.hasCache(info.config.prefab);
-        }
-        else {
-            console.error(`验证编号为【${uiid}】的界面缓存失败，界面层不存在`);
-        }
-
-        return result;
+        const r = this.resolve(uiid, '查询缓存');
+        return r ? r.layer.hasCache(r.config.prefab) : false;
     }
 
     /**
-     * 已打开窗口的节点；没开或预制还在下载都给 null（下载中 {@link has} 已为真）
+     * 已打开窗口的节点；没开、预制还在下载、未注册都给 null（下载中 {@link has} 已为真）
      * @param uiid 窗口唯一标识
      * @example
      * oops.gui.get(UIID.Loading)?.getChildByName('bg');
      */
     get(uiid: Uiid): Node | null {
-        const info = this.getInfo(uiid);
-        let result: Node | null = null;
-        const layer = this.uiLayers.get(info.config.layer);
-        if (layer) {
-            result = layer.get(info.config.prefab);
-        }
-        else {
-            console.error(`获取编号为【${uiid}】的界面失败，界面层不存在`);
-        }
-        return result;
+        const r = this.resolve(uiid);
+        return r ? r.layer.get(r.config.prefab) : null;
     }
 
     /**

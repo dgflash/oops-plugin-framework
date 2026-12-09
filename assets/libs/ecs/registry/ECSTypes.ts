@@ -91,4 +91,9 @@ export interface CompCtor<T> {
     tid: number;
     /** 组件名 */
     compName: string;
+    /**
+     * 是否可由框架 new（@ecs.register 第二参，默认 true）。
+     * cc 组件（CCView 等）注册时传 false，ent.add(类) 会拒绝，须用 addUi / addPrefab 或 ent.add(实例)
+     */
+    canNew?: boolean;
 }

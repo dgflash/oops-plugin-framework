@@ -87,7 +87,7 @@ export namespace storage {
                 set(value: any) {
                     (this as any)[privateKey] = value;
                     (this as any)[loadedKey] = true;
-                    oops.storage?.set(meta.GameStorageKey, value);
+                    if (oops.isReady) oops.storage.set(meta.GameStorageKey, value);
                 },
                 enumerable: true,
                 configurable: true
@@ -124,7 +124,7 @@ export namespace storage {
     }
 
     function load(key: GameStorageKey, defaultValue: any, type: ValueType): any {
-        if (!oops.storage) return defaultValue;
+        if (!oops.isReady) return defaultValue;
 
         switch (type) {
             case 'number': return oops.storage.getNumber(key, defaultValue);

@@ -1,4 +1,5 @@
 import type { Node } from 'cc';
+import { DEBUG } from 'cc/env';
 import { oops } from '../../core/Oops';
 import { gui } from '../../core/gui/Gui';
 import type { UIParam } from '../../core/gui/layer/LayerUIElement';
@@ -7,9 +8,12 @@ import { ViewUtil } from '../../core/utils/ViewUtil';
 import { ecs } from '../../libs/ecs/ECS';
 import type { CompType } from '../../libs/ecs/registry/ECSTypes';
 import type { CCBusiness } from './CCBusiness';
-import { getClassName } from '../decorator/ClassNameDecorator';
+import { getClassName, hasClassName } from '../decorator/ClassNameDecorator';
 import { GameComponent } from './GameComponent';
 import { ECSEntity } from '../../libs/ecs/entity/ECSEntity';
+
+/** 已报过「业务类没有注册名」的类，每个类只报一次 */
+const unnamedBusinessWarned = new WeakSet<Function>();
 
 /** ECS 游戏模块实体 */
 export abstract class CCEntity extends ecs.Entity {
@@ -183,7 +187,8 @@ export abstract class CCEntity extends ecs.Entity {
             return oops.gui.get(key);
         }
 
-        const node = await oops.gui.open(key, params);
+        // 与 oops.gui.openView 走同一条「按构造函数打开」的路径
+        const node = await oops.gui.open(ctor, params);
         // 还没显示出来就被移除了（在 Dialog 层排队时被 remove / clear，或加载途中被 remove）
         if (!node) return null;
 
@@ -270,6 +275,10 @@ export abstract class CCEntity extends ecs.Entity {
         if (this.businesss.has(cls)) {
             console.error('[OopsFramework]', `${cls.name} 业务逻辑组件已存在`);
             return null!;
+        }
+        if (DEBUG && !hasClassName(cls) && !unnamedBusinessWarned.has(cls)) {
+            unnamedBusinessWarned.add(cls);
+            console.error('[OopsFramework]', `业务类 ${cls.name} 没有注册名：请加 @business('${cls.name}')（或 @classname('${cls.name}')），否则发布版类名被压缩后 ent.${cls.name} 取不到`);
         }
         const business = new cls();
         business.ent = this;
