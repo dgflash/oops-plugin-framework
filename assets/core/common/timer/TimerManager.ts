@@ -266,8 +266,10 @@ export class TimerManager extends Component {
     export class Test extends Component {
         private timeId!: string;
 
+        private data = { countDown: 10 };
+
         start() {
-            this.timeId = oops.timer.register(this, "countDown", this.onSecond, this.onComplete);
+            this.timeId = oops.timer.register(this.data, "countDown", this, this.onSecond, this.onComplete);
         }
 
         onDestroy() {

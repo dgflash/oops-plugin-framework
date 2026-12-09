@@ -4,6 +4,8 @@
 export namespace prefab {
     /**
      * Prefab 装饰器 - 用于标记组件的预制体路径
+     *
+     * 新代码推荐用 `@view.part(name, prefabPath, bundle?)`（module/decorator/ViewDecorator.ts），它一次完成 ccclass + prefab.register + ecs.register。
      * @param path 预制体路径
      * @param bundleName 资源包名称（可选，省略则在加载时回落到 resLoader.defaultBundleName）
      * @example

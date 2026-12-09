@@ -4,6 +4,8 @@ import { LayerCustomType, LayerType } from './LayerEnum';
 /**
  * 界面配置结构体
  * @help    https://gitee.com/dgflash/oops-framework/wikis/pages?sort_id=12037986&doc_id=2873565
+ * 推荐用 `@view(name, { layer, prefab, bundle })` 直接把配置写在界面组件上（module/decorator/ViewDecorator.ts），
+ * 再用 `oops.gui.openView(组件类, data)` 打开；下面按 UIID 配置的老写法仍可用（需 oops.gui.init(UIConfigData)）。
  * @example
 // 界面唯一标识
 export enum UIID {

@@ -83,8 +83,8 @@ export abstract class CCEntity extends ecs.Entity {
      * 通过资源内存中获取预制上的组件添加到ECS实体中
      * @param ctor       界面逻辑组件（支持 ECSView 或使用 gui.register 注册的 GameComponent）
      * @param parent     显示对象父级
-     * @param path       显示资源地址（可选，不传时使用 @game.prefab 装饰器注册的路径）
-     * @param bundleName 资源包名称（可选，不传时使用 @game.prefab 装饰器注册的包名）
+     * @param path       显示资源地址（可选，不传时使用 @prefab.register / @view.part 注册的路径）
+     * @param bundleName 资源包名称（可选，不传时使用 @prefab.register / @view.part 注册的包名）
      * @returns 预制体节点，如果实体已销毁则返回 null
      */
     async addPrefab<T extends GameComponent>(
@@ -98,7 +98,7 @@ export abstract class CCEntity extends ecs.Entity {
             path = (ctor as any).GAME_PREFAB_PATH;
             bundleName = (ctor as any).GAME_PREFAB_BUNDLE;
             if (path == null) {
-                throw new Error(`组件 ${(ctor as any).name} 未使用 @prefab.register 装饰器注册，请添加 @prefab.register('path/to/prefab') 装饰器或手动传入路径参数`);
+                throw new Error(`组件 ${(ctor as any).name} 未使用 @prefab.register / @view.part 装饰器注册，请添加 @view.part(name, 'path/to/prefab') 装饰器或手动传入路径参数`);
             }
         }
 

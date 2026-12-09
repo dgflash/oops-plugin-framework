@@ -26,7 +26,8 @@ interface AsyncTask {
  * @example
 var queue: AsyncQueue = new AsyncQueue();
 queue.push((next: NextFunction, params: any, args: any) => {
-    oops.res.load("language/font/" + oops.language.current, next);
+    // oops.res.load 返回 Promise，完成后手动调用 next
+    oops.res.load("resources", "language/font/" + oops.language.current).then(() => next());
 });
 queue.push((next: NextFunction, params: any, args: any) => {
     oops.res.loadDir("common", next);

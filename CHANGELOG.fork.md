@@ -4,6 +4,14 @@
 
 ## 未发布
 
+### 线 F：框架清理与 AI_API 文档
+
+- **新增 `AI_API.md`**（框架根目录，由 `npm run gen:api` 即 `tools/gen-ai-api.mjs` 生成，不要手改）：按模块列出 oops、LayerManager、gui、`@view` / `@business`、GameComponent 及其 part、CCEntity、CCView、CCBusiness、ecs 门面、Logger、OopsDebug、StorageManager、StorageDecorator、TimerManager、ResLoader、MessageManager、prefab、classname 的公开成员签名 + JSDoc 首行 + 截短示例，每节给出 `db://oops-framework/...` 导入语句。`npm run check` 新增 `api` 项（`tools/checks/api.mjs`），文档与源码不一致时报 error。原因：给 AI 一份「先查再写、不臆造」的 API 清单。兼容：纯新增；改了框架公开 API 或其 JSDoc 后要重新生成。
+- **删除 `assets/libs/network/`**（HttpRequest、NetInterface、NetManager、NetNode、NetProtocolPako、WebSock、protocol/pako.min.js，连同 .meta）。原因：全仓库（assets、extensions、tools）无 import、无 uuid 引用，教程项目用的是自己 `assets/script/game/common/net` 下的副本。兼容：直接 import `db://oops-framework/libs/network/...` 的外部项目需自带网络库。
+- **停用编辑器扩展的 56688 HTTP 桥接服务**：`tools/oops-plugin-framework-tools/src/main.ts` 的 `load()` / `unload()` 不再启停 `bridgeService`；删除 `src/bridge/**`、只被它用的 `src/tools/VSCodeRelatedPefab.ts`（另一份 56688 服务实现）和 `src/Config.ts`（只有桥接配置），esbuild 入口同步删掉；重新构建 `dist/`，删除 `dist/Config.js`、`dist/bridge/**`、`dist/tools/VSCodeRelatedPefab.js`，`dist/main.js` 更新，`dist/common/*.js`（含场景脚本 `createPrefab`、资源目录面板）构建产物不变。原因：编辑器自动化统一走 cocos-creator-mcp，桥接服务多占端口、还会写 `.oops/bridge.json`。兼容：菜单项（文档、教程、动画编辑器等）和场景脚本方法不受影响；依赖 `127.0.0.1:56688` 的外部工具（如 VSCode 插件 `/state`、`/open-asset`、`/create-prefab`）失效。编辑器重启后生效。
+- **删除过期的 `typedoc.ts`、`typedoc.json`、`tsconfig.doc.json`**，`package.json` 去掉 `doc` 脚本和 `typedoc` 开发依赖。原因：入口清单早已过期（还在导出已删的文件），API 文档改由 `AI_API.md` 承担。兼容：无运行时影响。
+- **修正过期注释与示例**（只改注释，另有一处报错文案）：`GameComponent` 类注释示例 `this.button.setButton()` → `this.button.on / onAll`，不存在的 `GameComponent.printGlobalResStatus / setResDebugMode` → `resAutoTracker.enableDebug / printStatus`；`AudioManager` 示例改为与签名一致（`oops.audio.playMusic` 只收 `AudioClip`，按路径播放用组件的 `this.audio`）；`LayerManager.open` 示例 `UICallbacks` → `UIParam`；`CCEntity.addPrefab` 参数说明与未注册时的报错文案 `@game.prefab` → `@prefab.register / @view.part`；`TimerManager.unRegister` 示例的 `register` 参数顺序；`GameQueryConfig` 示例 `config.query.data.username` → `oops.config.query.username`；`AsyncQueue` 示例 `oops.res.load(path, next)` 改为 Promise 写法；`CCView`、`UIConfig`、`prefab.register` 注释补「推荐用 `@view` / `@view.part`」。兼容：无行为变化。
+
 ### 线 A：框架 P0 改造（AI 友好模板）
 
 - **补 `GameStorageKey` 全局类型**（新增 `assets/types/Storage.d.ts`）。项目没在 `OopsFramework.TypedGameStorageKey` 里注册任何 key 时退化为 `string`；注册后只接受已注册的 key（接口属性名，支持字符串枚举做计算属性名）和框架内部 key（`OopsFrameworkAudio`、`OopsFrameworkPromptSkip`）。原因：`StorageManager.ts` / `StorageDecorator.ts` 引用了这个类型却没有声明，共 20 个类型错误。兼容：未注册 key 的旧项目行为不变。

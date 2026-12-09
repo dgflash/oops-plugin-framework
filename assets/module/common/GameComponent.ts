@@ -25,12 +25,14 @@ const { ccclass } = _decorator;
  * this.nodes.nodeTreeInfoLite();
  * this.event.on('MyEvent', this.onMyEvent, this);
  * this.event.setEvent('onGlobal');
- * this.button.setButton();
+ * this.button.on('btn_close', this.onClose);
+ * this.button.onAll({ btn_ok: this.onOk, 'panel/btn_buy': this.onBuy }, { debounce: true });
  * this.keyboard.setKeyboard(true, { onKeyDown: (e) => {} });
  * this.event.setGameShow(() => {});
  *
- * GameComponent.printGlobalResStatus();
- * GameComponent.setResDebugMode(true);
+ * // 资源持有情况调试：import { resAutoTracker } from 'db://oops-framework/core/common/loader/ResAutoTracker';
+ * resAutoTracker.enableDebug(true);
+ * resAutoTracker.printStatus();
  * ```
  */
 @ccclass('GameComponent')

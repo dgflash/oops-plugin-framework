@@ -11,8 +11,14 @@ import type { IAudioData, IAudioParams } from './IAudio';
  * 音频管理
  * @help    https://gitee.com/dgflash/oops-framework/wikis/pages?sort_id=12037893&doc_id=2873565
  * @example
- // 模块功能通过 oops.audio 调用
- oops.audio.playMusic("audios/nocturne");
+ * // 按资源路径播放：在 GameComponent 里用 this.audio（自动加载、组件销毁时释放）
+ * await this.audio.playMusic('audios/nocturne');
+ * await this.audio.playEffect('audios/click', { volume: 0.8 });
+ *
+ * // oops.audio 只接收已加载的 AudioClip
+ * const clip = await resLoader.load('audios/nocturne', AudioClip);
+ * oops.audio.playMusic(clip, { loop: true });
+ * oops.audio.pauseAll();
  */
 export class AudioManager extends Component {
     /** 背景音乐管理对象 */

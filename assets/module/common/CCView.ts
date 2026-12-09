@@ -18,6 +18,9 @@ import { GameComponent } from './GameComponent';
  * 应用场景
  * 1. 网络游戏，优先有数据对象，然后创建视图对象，当释放视图组件时，部分场景不希望释放数据对象
  *
+ * 推荐用 `@view(name, config)`（独立界面）或 `@view.part(name, prefabPath)`（挂在实体上的预制）一次完成
+ * ccclass + gui.register / prefab.register + ecs.register，见 module/decorator/ViewDecorator.ts。下面的老写法仍可用。
+ *
  * @example
 // 不使用 MVVM 的组件
 @ccclass('RoleViewComp')

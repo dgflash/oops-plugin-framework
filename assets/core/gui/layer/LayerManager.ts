@@ -220,15 +220,15 @@ export class LayerManager {
      * @param param         窗口参数
      * @returns 界面节点；加载途中被移除、或模式窗口排队时被移除，兑现为 null；界面未注册或界面层不存在时 reject
      * @example
-    var uic: UICallbacks = {
-        onAdded: (node: Node, params: any) => {
-            var comp = node.getComponent(LoadingViewComp) as ecs.Comp;
-        }
-        onRemoved:(node: Node | null, params: any) => {
-
-        }
-    };
-    oops.gui.open(UIID.Loading);
+     * const param: UIParam = {
+     *     data: { from: 'home' },
+     *     onAdded: (node: Node, params: any) => {
+     *         const comp = node.getComponent(LoadingViewComp);
+     *     },
+     *     onRemoved: (node: Node, params: any) => {},
+     * };
+     * const node = await oops.gui.open(UIID.Loading, param);
+     * // 按组件类打开、要拿组件实例时优先用 oops.gui.openView(LoadingViewComp, data)
      */
     open(uiid: Uiid, param?: UIParam): Promise<Node | null> {
         const info = this.getInfo(uiid);

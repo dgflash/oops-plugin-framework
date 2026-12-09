@@ -5,7 +5,7 @@ import { StringUtil } from '../../core/utils/StringUtil';
 /**
  * 获取和处理浏览器地址栏参数
  * @example
- * config.query.data.username
+ * oops.config.query.username
  */
 export class GameQueryConfig {
     /** 调试模式开关 */
