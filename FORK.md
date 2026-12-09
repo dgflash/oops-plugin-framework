@@ -17,3 +17,13 @@
 
   有冲突时，逐条对照 `CHANGELOG.fork.md` 保留本地改动。
 - 改了公开 API 以后，要重新生成 `AI_API.md`（`npm run gen:api`）。
+- **框架仓库分支规则**：框架改动只推到框架仓库的 `develop`（发版时从 `develop` 切或快进版本分支，如 `3.2.0.20261209`）。**没有用户同意，不合并、不推送到框架仓库的 `master`。**
+- 推回框架仓库（改动先在本项目提交，再拆出框架目录的历史快进推送，推之前确认能快进、不含本机路径和密钥）：
+
+  ```bash
+  git subtree split --prefix=extensions/oops-plugin-framework -b fw-split
+  git fetch framework-upstream develop
+  git merge-base --is-ancestor FETCH_HEAD fw-split   # 必须能快进，否则停手问用户
+  git push framework-upstream fw-split:refs/heads/develop
+  git branch -D fw-split
+  ```
