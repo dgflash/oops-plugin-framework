@@ -5,6 +5,8 @@
 node_modules/
 docs/
 temp/
+.DS_Store
+*.tsbuildinfo
 #//////////////////////////
 # NPM
 #//////////////////////////

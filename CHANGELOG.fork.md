@@ -13,6 +13,11 @@
 
 ### 线 F：框架清理与 AI_API 文档
 
+- **删除已废弃的特效回收组件**（`libs/animator-effect/`）：`EffectSingleCase`、`EffectFinishedRelease`、`2d/SpineFinishedRelease`（三者早已标 `@deprecated`，注释建议改用 `GameNodePool`），以及只被它们用到的 `EffectDelayRelease`、`EffectEvent`，连同 .meta。`Effect2DFollow3D`、`2d/Ambilight`、`2d/FlashSpine`、`2d/FlashSprite` 不依赖它们，保留。原因：全仓库无 import、无 uuid 引用。兼容：用到这几个类的外部项目改用 `core/common/pool/GameNodePool` 或 `GamePartNodePool` 自己管理特效节点。
+- **删除 `module/common/CCViewVM.ts`**：注释写着「兼容老版本」，只是 `CCView` 打开 `mvvm = true` 的别名，无引用。兼容：改成继承 `CCView` 并写 `protected mvvm = true`。
+- **删除 `libs/extension/ArrayExt.ts`**：给全局 `Array.prototype` 加了 remove、first、last、max、distinct、sum、orderBy、binarySearch 等 20 个方法，全仓库无调用（删掉后类型检查 0 错误）。原因：改写全局原型，易和第三方库冲突，也让 AI 误以为是标准数组方法。兼容：需要时用 `core/utils/ArrayUtil` 或数组原生方法。`NodeExt`、`NodeDragExt`、`DateExt`、`DirectorExt` 虽没有 import，但 demo 和框架在用它们加的属性（`node.uiSprite`、`node.draggable`、`date.format()`、`GameManager.setTimeScale` 用的 `director.globalGameTimeScale`），保留。
+- **删除误提交的构建残留**：4 个 `.DS_Store`、`tsconfig.tsbuildinfo`、`temp/declarations/*`（`.gitignore` 本来就忽略 `temp/`），`.gitignore` 补上 `.DS_Store`、`*.tsbuildinfo`。框架根目录的 `tsconfig.json` 保留（oops VSCode 工具的模块排除面板会写它的 exclude）。兼容：无运行时影响。
+
 - **`@business` / `@classname` JSDoc 示例类名改为 `B_Account_Data`**（`module/decorator/ViewDecorator.ts`、`ClassNameDecorator.ts`）：项目去掉了游戏服务器和账号登录流程，原示例里的 `B_Account_Login` 已不存在。随后 `npm run gen:api` 重新生成 `AI_API.md`。兼容：只改注释。
 - **音频开关 JSDoc 更正**（`core/common/audio/AudioMusic.ts`、`AudioEffectPool.ts`）：`setSwitch` 原注释写成「音效音量设置」，改为开关设置并注明改完要 `oops.audio.save()`。兼容：只改注释。
 - **界面相关 JSDoc 示例改成 `@view` + `openView` 为主**（只改注释）：`LayerManager.open / openView / closeView / getView / remove / removeCache / has / hasCache / get` 的示例从 `UIID.Loading` 改为按组件类（`VC_Shop_Main`）操作，编号、配置对象写法作为补充；`UIConfig` 类注释示例改为 `@view` 配置 + `openView / closeView`，编号表 `oops.gui.init` 降为一句补充说明；`CCView` 示例改为 `@view` + `button.on` 写法；`GamePartButton.on`、`ButtonSimple` 补节点按钮示例。随后 `npm run gen:api` 重新生成 `AI_API.md`。兼容：无行为变化。
