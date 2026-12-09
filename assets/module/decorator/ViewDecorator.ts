@@ -157,8 +157,8 @@ export namespace view {
  * @param name 注册名（必须与类名一致）
  * @example
  * ```ts
- * @business('B_Account_Login')
- * export class B_Account_Login extends CCBusiness<Account> { ... }
+ * @business('B_Account_Data')
+ * export class B_Account_Data extends CCBusiness<Account> { ... }
  * ```
  */
 export function business(name: string) {

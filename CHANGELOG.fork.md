@@ -13,6 +13,7 @@
 
 ### 线 F：框架清理与 AI_API 文档
 
+- **`@business` / `@classname` JSDoc 示例类名改为 `B_Account_Data`**（`module/decorator/ViewDecorator.ts`、`ClassNameDecorator.ts`）：项目去掉了游戏服务器和账号登录流程，原示例里的 `B_Account_Login` 已不存在。随后 `npm run gen:api` 重新生成 `AI_API.md`。兼容：只改注释。
 - **音频开关 JSDoc 更正**（`core/common/audio/AudioMusic.ts`、`AudioEffectPool.ts`）：`setSwitch` 原注释写成「音效音量设置」，改为开关设置并注明改完要 `oops.audio.save()`。兼容：只改注释。
 - **界面相关 JSDoc 示例改成 `@view` + `openView` 为主**（只改注释）：`LayerManager.open / openView / closeView / getView / remove / removeCache / has / hasCache / get` 的示例从 `UIID.Loading` 改为按组件类（`VC_Shop_Main`）操作，编号、配置对象写法作为补充；`UIConfig` 类注释示例改为 `@view` 配置 + `openView / closeView`，编号表 `oops.gui.init` 降为一句补充说明；`CCView` 示例改为 `@view` + `button.on` 写法；`GamePartButton.on`、`ButtonSimple` 补节点按钮示例。随后 `npm run gen:api` 重新生成 `AI_API.md`。兼容：无行为变化。
 

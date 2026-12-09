@@ -6,11 +6,11 @@
  *
  * @example
  * ```typescript
- * @classname('B_Account_Login')
- * export class B_Account_Login extends CCBusiness<Account> { ... }
+ * @classname('B_Account_Data')
+ * export class B_Account_Data extends CCBusiness<Account> { ... }
  *
  * // 获取注册名
- * getClassName(B_Account_Login); // 'B_Account_Login'
+ * getClassName(B_Account_Data); // 'B_Account_Data'
  * ```
  */
 

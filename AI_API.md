@@ -339,8 +339,8 @@ await prop.addPrefab(VC_Prop_Main, parentNode);
 业务类装饰器：等同 @classname(name)，并登记到业务注册表
 
 ```ts
-@business('B_Account_Login')
-export class B_Account_Login extends CCBusiness<Account> { ... }
+@business('B_Account_Data')
+export class B_Account_Data extends CCBusiness<Account> { ... }
 ```
 
 #### `function business.list(): { name: string; ctor: Function }[]`
