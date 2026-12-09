@@ -53,9 +53,9 @@ export class AudioEffectPool {
         return iad.switch;
     }
     /**
-     * 音效音量设置
-     * @param type      音效类型
-     * @param value     音效开关
+     * 音效开关设置（改完调用 oops.audio.save() 保存到本地）
+     * @param value     是否打开该类型的音效
+     * @param type      音效类型，默认 AudioEffectType.Effect
      */
     setSwitch(value: boolean, type: string = AudioEffectType.Effect) {
         const iad = this.data[type];

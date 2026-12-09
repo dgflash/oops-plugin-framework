@@ -6,7 +6,7 @@
 
 - **写代码前先查这里**：只用本文件列出的类、方法、属性和参数；这里查不到的 API 不要臆造，去读源码确认（路径见各节导入行），确实没有就自己实现或提出来。
 - **导入路径一律用 `db://oops-framework/...`**（每节给出了准确的导入语句），不要用相对路径引框架文件。
-- 运行时单例从 `oops` 取（`oops.gui`、`oops.res`、`oops.storage`、`oops.timer`、`oops.message`、`oops.log`、`oops.audio`），不要自己 new 管理器。
+- 运行时单例从 `oops` 取（`oops.gui`、`oops.res`、`oops.storage`、`oops.timer`、`oops.message`、`oops.log`、`oops.audio`、`oops.language`），不要自己 new 管理器。
 - 签名直接摘自源码：参数默认值、可选参数照写；说明只取 JSDoc 第一行，示例最多保留 8 行（`// …` 表示截断）；标 **已废弃** 的不要在新代码里用。
 - 只列公开成员（不含 private、`_` 开头和 `@internal`）；`protected` 成员是给子类覆写 / 调用的。
 
@@ -25,11 +25,13 @@
 - [调试 OopsDebug](#s11)
 - [本地存储 oops.storage（StorageManager）](#s12)
 - [存储装饰器 StorageDecorator](#s13)
-- [定时器 oops.timer（TimerManager）](#s14)
-- [资源加载 oops.res（ResLoader）](#s15)
-- [全局消息 oops.message（MessageManager）](#s16)
-- [预制注册 prefab](#s17)
-- [类注册名 classname](#s18)
+- [音频 oops.audio（AudioManager）](#s14)
+- [多语言 oops.language（LanguageManager）](#s15)
+- [定时器 oops.timer（TimerManager）](#s16)
+- [资源加载 oops.res（ResLoader）](#s17)
+- [全局消息 oops.message（MessageManager）](#s18)
+- [预制注册 prefab](#s19)
+- [类注册名 classname](#s20)
 
 <a id="s1"></a>
 
@@ -1164,6 +1166,130 @@ JSON 存储装饰器
 
 <a id="s14"></a>
 
+## 音频 oops.audio（AudioManager）
+
+> 运行时通过 `oops.audio` 访问（Root 读完 config 后创建，早期代码先 `await oops.ready`）。开关和音量：背景音乐 `oops.audio.music.getSwitch() / setSwitch(on) / getVolume() / setVolume(v)`，音效 `oops.audio.effect.getSwitch() / setSwitch(on) / getVolume() / setVolume(v)`（type 默认 `'effect'`）。set 只改内存并立即生效，要持久化再调 `oops.audio.save()`：写入本地存储 key `OopsFrameworkAudio`，下次启动框架自动 `load()` 读回，**不要另建 key 存开关 / 音量**。按资源路径播放在组件里用 `this.audio.playMusic / playEffect`（见「显示组件基类」）；`oops.audio.playMusic / playEffect` 只收已加载的 AudioClip。
+
+导入：
+
+```ts
+import { AudioManager } from 'db://oops-framework/core/common/audio/AudioManager';
+import { AudioMusic } from 'db://oops-framework/core/common/audio/AudioMusic';
+import { AudioEffectPool } from 'db://oops-framework/core/common/audio/AudioEffectPool';
+import { AudioEffectType } from 'db://oops-framework/core/common/audio/AudioEnum';
+import { IAudioParams, IAudioData } from 'db://oops-framework/core/common/audio/IAudio';
+```
+
+#### `class AudioManager extends Component`
+
+音频管理
+
+- `music: AudioMusic` — 背景音乐管理对象
+- `effect: AudioEffectPool` — 音效管理对象
+- `playMusic(clip: AudioClip, params?: IAudioParams)` — 播放背景音乐
+- `playEffect(clip: AudioClip, params?: IAudioParams): AudioEffect | null` — 播放音效
+- `putEffect(ae: AudioEffect)` — 回收音效播放器
+- `resumeAll()` — 恢复当前暂停的音乐与音效播放
+- `pauseAll()` — 暂停当前音乐与音效的播放
+- `stopAll()` — 停止当前音乐与音效的播放
+- `save()` — 保存音乐音效的音量、开关配置数据到本地
+- `load()` — 本地加载音乐音效的音量、开关配置数据并设置到游戏中
+- `onDestroy()` — 组件销毁时停止所有音频
+
+```ts
+// 按资源路径播放：在 GameComponent 里用 this.audio（自动加载、组件销毁时释放）
+await this.audio.playMusic('audios/nocturne');
+await this.audio.playEffect('audios/click', { volume: 0.8 });
+
+// oops.audio 只接收已加载的 AudioClip
+const clip = await resLoader.load('audios/nocturne', AudioClip);
+oops.audio.playMusic(clip, { loop: true });
+oops.audio.pauseAll();
+```
+
+#### `class AudioMusic extends Node`
+
+背景音乐
+
+- `getSwitch()` — 音效开关
+- `setSwitch(value: boolean)` — 背景音乐开关设置（改完调用 oops.audio.save() 保存到本地）
+- `getVolume(): number` — 音效音量获取
+- `setVolume(value: number)` — 音效音量设置
+- `get progress(): number` — 获取音乐播放进度
+- `play(clip: AudioClip, params?: IAudioParams)` — 播放音乐
+- `resume()` — 恢复当前暂停的音乐与音效播放
+- `pause()` — 暂停当前音乐与音效的播放
+- `stop(): void` — 停止当前音乐与音效的播放
+- `detach(clip: AudioClip): void` — 挂着的正是这段音乐就停播并摘下，没挂着什么也不做。外部释放音乐资源之前调：
+- `onDestroy()` — 节点销毁时清理
+
+#### `class AudioEffectPool`
+
+音效池
+
+- `register(type: string)` — 注册音效类型
+- `getSwitch(type: string = AudioEffectType.Effect)` — 音效开关
+- `setSwitch(value: boolean, type: string = AudioEffectType.Effect)` — 音效开关设置（改完调用 oops.audio.save() 保存到本地）
+- `getVolume(type: string = AudioEffectType.Effect)` — 音效音量获取
+- `setVolume(value: number, type: string = AudioEffectType.Effect)` — 音效音量设置
+- `play(clip: AudioClip, params?: IAudioParams): AudioEffect | null` — 播放音效
+- `put(ae: AudioEffect)` — 回收音效播放器
+- `stop()` — 停止播放所有音效
+- `resume()` — 恢复所有未播完的音效（仅恢复暂停状态，已播完的不恢复）
+- `pause()` — 暂停所有音效
+- `release()` — 释放所有音效播放器
+- `releasePoolBySize(maxSize: number): number` — 按容量释放对象池中的空闲节点
+
+#### `enum AudioEffectType`
+
+音乐音效默认类型
+
+- `Music = 'music'` — 背景音乐
+- `Effect = 'effect'` — 音乐音效
+
+#### `interface IAudioParams`
+
+- `type?: string` — 音效类型
+- `loop?: boolean` — 是否循环播放
+- `volume?: number` — 音效音量
+- `path?: string` — 音效资源路径（用于调试提示）
+- `onPlayComplete?: Function` — 播放完成事件
+
+#### `interface IAudioData`
+
+- `switch: boolean` — 音乐开关
+- `volume: number` — 音量
+
+<a id="s15"></a>
+
+## 多语言 oops.language（LanguageManager）
+
+> 运行时通过 `oops.language` 访问。`oops.language.current` 是当前语言（如 `'zh'`、`'en'`），`languages` 是支持的语言列表，`setLanguage(lang, callback)` 异步加载语言包并刷新界面上的多语言组件（回调里才算切换完成），`getLangByID(key)` 取当前语言的文字。框架不负责保存语言：项目把语言存在本地存储 key `Language`（`CommonStorageConfig.Language`），启动时由 initialize 模块 `B_Initialize_Boot.loadLanguage()` 读回；切换语言后自己 `oops.storage.set(CommonStorageConfig.Language, lang)`，参考 `assets/script/game/setting/`。
+
+导入：
+
+```ts
+import { LanguageManager } from 'db://oops-framework/libs/gui/language/Language';
+```
+
+#### `class LanguageManager`
+
+多语言管理器
+
+- `get languages(): string[]` — 支持的多种语言列表
+- `set default(lang: string)` — 设置的当前语言列表中没有配置时，使用默认语言
+- `get current(): string` — 获取当前语种
+- `get pack(): LanguagePack` — 语言包
+- `isExist(lang: string): boolean` — 是否存在指定语言
+- `getNextLang(): string` — 获取下一个语种
+- `setLanguage(language: string, callback?: Function)` — 改变语种，会自动下载对应的语种
+- `getLangByID(labId: string): string` — 根据data获取对应语种的字符
+- `loadLanguageAssets(lang: string, callback: Function)` — 下载语言包素材资源
+- `releaseLanguageAssets(lang: string)` — 释放不需要的语言包资源
+- `clear()` — 清理所有语言数据，释放内存
+
+<a id="s16"></a>
+
 ## 定时器 oops.timer（TimerManager）
 
 > 运行时通过 `oops.timer` 访问。
@@ -1218,7 +1344,7 @@ export class Test extends Component {
 // …
 ```
 
-<a id="s15"></a>
+<a id="s17"></a>
 
 ## 资源加载 oops.res（ResLoader）
 
@@ -1260,7 +1386,7 @@ import { ResLoader, resLoader } from 'db://oops-framework/core/common/loader/Res
 
 资源加载器单例实例
 
-<a id="s16"></a>
+<a id="s18"></a>
 
 ## 全局消息 oops.message（MessageManager）
 
@@ -1289,7 +1415,7 @@ import { MessageManager, message } from 'db://oops-framework/core/common/event/M
 
 #### `const message = new MessageManager()`
 
-<a id="s17"></a>
+<a id="s19"></a>
 
 ## 预制注册 prefab
 
@@ -1321,7 +1447,7 @@ export class V_Backpack_Prop extends CCView<Backpack> {
 // …
 ```
 
-<a id="s18"></a>
+<a id="s20"></a>
 
 ## 类注册名 classname
 

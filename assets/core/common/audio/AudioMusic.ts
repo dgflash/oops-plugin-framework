@@ -26,9 +26,8 @@ export class AudioMusic extends Node {
         return this.data[AudioEffectType.Music].switch;
     }
     /**
-     * 音效音量设置
-     * @param type      音效类型
-     * @param value     音效开关
+     * 背景音乐开关设置（改完调用 oops.audio.save() 保存到本地）
+     * @param value     是否打开背景音乐
      */
     setSwitch(value: boolean) {
         this.data[AudioEffectType.Music].switch = value;

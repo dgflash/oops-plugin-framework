@@ -13,6 +13,7 @@
 
 ### 线 F：框架清理与 AI_API 文档
 
+- **音频开关 JSDoc 更正**（`core/common/audio/AudioMusic.ts`、`AudioEffectPool.ts`）：`setSwitch` 原注释写成「音效音量设置」，改为开关设置并注明改完要 `oops.audio.save()`。兼容：只改注释。
 - **界面相关 JSDoc 示例改成 `@view` + `openView` 为主**（只改注释）：`LayerManager.open / openView / closeView / getView / remove / removeCache / has / hasCache / get` 的示例从 `UIID.Loading` 改为按组件类（`VC_Shop_Main`）操作，编号、配置对象写法作为补充；`UIConfig` 类注释示例改为 `@view` 配置 + `openView / closeView`，编号表 `oops.gui.init` 降为一句补充说明；`CCView` 示例改为 `@view` + `button.on` 写法；`GamePartButton.on`、`ButtonSimple` 补节点按钮示例。随后 `npm run gen:api` 重新生成 `AI_API.md`。兼容：无行为变化。
 
 - **新增 `AI_API.md`**（框架根目录，由 `npm run gen:api` 即 `tools/gen-ai-api.mjs` 生成，不要手改）：按模块列出 oops、LayerManager、gui、`@view` / `@business`、GameComponent 及其 part、CCEntity、CCView、CCBusiness、ecs 门面、Logger、OopsDebug、StorageManager、StorageDecorator、TimerManager、ResLoader、MessageManager、prefab、classname 的公开成员签名 + JSDoc 首行 + 截短示例，每节给出 `db://oops-framework/...` 导入语句。`npm run check` 新增 `api` 项（`tools/checks/api.mjs`），文档与源码不一致时报 error。原因：给 AI 一份「先查再写、不臆造」的 API 清单。兼容：纯新增；改了框架公开 API 或其 JSDoc 后要重新生成。
