@@ -109,10 +109,10 @@ import { UIParam } from 'db://oops-framework/core/gui/layer/LayerUIElement';
 - `waitOpen()` — 打开等待提示
 - `waitClose()` — 关闭等待提示
 - `open(uiid: Uiid, param?: UIParam): Promise<Node | null>` — 打开一个窗口
-- `async openView<T extends GameComponent>(ctor: OopsFramework.GameComponentCtor<T>, data?: ViewData<T>, opts?: Omit<UIParam, 'data'>): Promise<T | null>` — 按组件类打开界面，返回界面上的该组件（类型安全版 open）
-- `closeView(ctor: OopsFramework.GameComponentCtor): void` — 按组件类关闭界面（等同 remove(ctor)）
-- `getView<T extends GameComponent>(ctor: OopsFramework.GameComponentCtor<T>): T | null` — 按组件类取已打开界面上的该组件
-- `isViewOpen(ctor: OopsFramework.GameComponentCtor): boolean` — 按组件类判断界面是否已打开（节点已创建；还在加载中为 false，用 has 判断「打开或加载中」）
+- `async openView<T extends Component>(ctor: ViewComponentCtor<T>, data?: ViewData<T>, opts?: Omit<UIParam, 'data'>): Promise<T | null>` — 按组件类打开界面，返回界面上的该组件（类型安全版 open，推荐写法）
+- `closeView(ctor: ViewComponentCtor): void` — 按组件类关闭界面（等同 remove(ctor)）
+- `getView<T extends Component>(ctor: ViewComponentCtor<T>): T | null` — 按组件类取已打开界面上的该组件
+- `isViewOpen(ctor: ViewComponentCtor): boolean` — 按组件类判断界面是否已打开（节点已创建；还在加载中为 false，用 has 判断「打开或加载中」）
 - `list(): LayerUISnapshot[]` — 列出所有界面层里的界面状态（打开中 / 加载中 / 缓存中），供调试与工具查询
 - `show(uiid: Uiid)` — 显示指定界面（未注册时警告后返回）
 - `remove(uiid: Uiid)` — 移除指定标识的窗口（未注册时警告后返回）
@@ -127,32 +127,35 @@ import { UIParam } from 'db://oops-framework/core/gui/layer/LayerUIElement';
 ```ts
 oops.gui.toast("提示内容");
 
-const param: UIParam = {
+// 要拿组件实例时优先用 oops.gui.openView(VC_Shop_Main, data)；只要节点、或要 onRemoved 等回调时用 open
+const node = await oops.gui.open(VC_Shop_Main, {
     data: { from: 'home' },
-    onAdded: (node: Node, params: any) => {
-        const comp = node.getComponent(LoadingViewComp);
-    },
-    onRemoved: (node: Node, params: any) => {},
-};
-const node = await oops.gui.open(UIID.Loading, param);
-// …
+    onRemoved: (node: Node, data: any) => { },
+});
+// 配置对象（没写 bundle 用默认资源包）；oops.gui.init 登记过的编号也可以：oops.gui.open(UIID.Loading)
+oops.gui.open({ layer: LayerType.Dialog, prefab: 'common/prefab/alert', mask: true });
 
-const view = await oops.gui.openView(DemoGuiPop, { title: '提示' });
+// @view('VC_Shop_Main', { layer: LayerType.UI, prefab: 'gui/shop/VC_Shop_Main' })
+const view = await oops.gui.openView(VC_Shop_Main, { tab: 1 });
 view?.refresh();
+
+oops.gui.closeView(VC_Shop_Main);
+
+oops.gui.getView(VC_Shop_Main)?.refresh();
 
 console.table(oops.gui.list());
 
-oops.gui.remove(UIID.Loading);
+oops.gui.remove(VC_Shop_Main);   // 按组件类关闭也可以写 oops.gui.closeView(VC_Shop_Main)
 
-oops.gui.removeCache(UIID.Loading);
+oops.gui.removeCache(VC_Shop_Main);
 
 oops.gui.removeByNode(cc.Node);
 
-oops.gui.has(UIID.Loading);
+if (!oops.gui.has(VC_Shop_Main)) await oops.gui.openView(VC_Shop_Main);
 
-oops.gui.hasCache(UIID.Loading);
+oops.gui.hasCache(VC_Shop_Main);
 
-oops.gui.get(UIID.Loading)?.getChildByName('bg');
+oops.gui.get(VC_Shop_Main)?.getChildByName('bg');
 
 oops.gui.clear();
 ```
@@ -191,14 +194,14 @@ oops.gui.clear();
 - `siblingIndex?: number` — 界面弹出时的节点排序索引
 
 ```ts
-// 界面唯一标识
-export enum UIID {
-    Loading = 1,
-    Window,
-    Netinstable
-}
+// 推荐：配置写在界面组件上
+@view('VC_Shop_Main', { layer: LayerType.UI, prefab: 'gui/shop/VC_Shop_Main' })
+export class VC_Shop_Main extends GameComponent { }
 
-// 打开界面方式1
+await oops.gui.openView(VC_Shop_Main);
+oops.gui.closeView(VC_Shop_Main);
+
+// 补充：配置对象直接打开
 // …
 ```
 
@@ -381,9 +384,9 @@ import { IAutoRelease, IEffectParams, GamePartNodePool } from 'db://oops-framewo
 - `remove()` — 移除当前节点
 - `protected onDestroy()` — 组件销毁时调用
 
-#### `type ButtonClickHandler = (button: Button) => void`
+#### `type ButtonClickHandler = (button: Button | ButtonSimple) => void`
 
-按钮点击回调（this 绑定为宿主组件，参数为被点的 Button）
+按钮点击回调（this 绑定为宿主组件，参数为被点的 cc.Button，节点按钮时为 ButtonSimple）
 
 #### `interface ButtonOnOptions`
 
@@ -397,7 +400,7 @@ GamePartButton.on 的选项
 
 界面按钮绑定
 
-- `on(target: string | Node, handler: ButtonClickHandler, opts?: ButtonOnOptions): () => void` — 绑定按钮点击（推荐写法）
+- `on(target: string | Node, handler: ButtonClickHandler, opts?: ButtonOnOptions): () => void` — 绑定按钮点击（推荐写法），支持 cc.Button 和框架节点按钮 ButtonSimple（及其子类）
 - `onAll(map: Record<string, ButtonClickHandler>, opts?: ButtonOnOptions): () => void` — 批量绑定按钮点击
 - `bind(bindRootEvent = true): void` — **已废弃**：请改用 on / onAll：显式路径绑定，找不到节点时开发版直接报错 设置按钮事件绑定（旧写法：按节点名匹配宿主组件上的同名方法）
 - `destroy(): void` — 宿主销毁：解绑所有通过 on 绑定的监听
@@ -405,6 +408,7 @@ GamePartButton.on 的选项
 ```ts
 this.button.on('btn_close', this.onClose);
 this.button.on('panel/btn_buy', this.onBuy, { debounce: true, sound: 'audio/click' });
+this.button.on('layout/btn_simple', this.onSimple);   // ButtonSimple 节点按钮写法相同
 
 this.button.onAll({
     btn_close: this.onClose,
@@ -589,14 +593,14 @@ ECS 游戏显示对象组件
 - `abstract reset(): void`
 
 ```ts
-// 不使用 MVVM 的组件
-@ccclass('RoleViewComp')
-@ecs.register('RoleView', false)
-export class RoleViewComp extends CCView<Role> {
-    @property({ type: sp.Skeleton, tooltip: '角色动画' })
-    spine: sp.Skeleton = null!;
+// 界面：由所属模块的业务 this.ent.addUi(VC_Role_Info) 打开、removeUi 关闭
+@view('VC_Role_Info', { layer: LayerType.UI, prefab: 'gui/role/VC_Role_Info' })
+export class VC_Role_Info extends CCView<Role> {
+    protected mvvm = true;   // 需要 MVVM 时启用，data 里的字段可被 VM 组件绑定
+    protected data = { name: '', level: 0 };
 
-    onLoad(){
+    protected onLoad() {
+        super.onLoad();
 // …
 ```
 

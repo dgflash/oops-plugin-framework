@@ -1,4 +1,6 @@
+import type { Component } from 'cc';
 import { Camera, Node, warn } from 'cc';
+import { resLoader } from '../../common/loader/ResLoader';
 import { gui } from '../Gui';
 import { LayerDialog } from './LayerDialog';
 import type { UIConfigMap, Uiid } from './LayerEnum';
@@ -13,7 +15,12 @@ import type { UIParam } from './LayerUIElement';
 import { LayerUIElement } from './LayerUIElement';
 import type { UIConfig } from './UIConfig';
 import { ScreenAdapter } from './ScreenAdapter';
-import type { GameComponent } from '../../../module/common/GameComponent';
+
+/**
+ * 界面组件类（openView / getView 等用）：界面根组件可以是 GameComponent / CCView，也可以是普通 cc.Component，
+ * 只要用 gui.register / @view 注册过（打开流程按鸭子类型调用组件上的 onAdded 等方法，不要求继承 GameComponent）
+ */
+export type ViewComponentCtor<T extends Component = Component> = new (...args: any[]) => T;
 
 /** 界面组件 onAdded(data) 第一个参数的类型；没有 onAdded 时为 any */
 export type ViewData<T> = T extends { onAdded(data: infer D, ...args: any[]): any } ? D : any;
@@ -162,14 +169,16 @@ export class LayerManager {
         let key: string | undefined;
         let config: UIConfig | undefined;
 
-        // 界面配置
+        // 界面配置：key 为「包名_预制路径」，没写 bundle 时按默认资源包算；
+        // 首次登记的是副本，不回写调用方传入的对象（否则对象被补上 bundle 后，同一窗口前后会算出两个 key）
         if (typeof uiid === 'object') {
             if (uiid == null) return null;
-            key = uiid.bundle + '_' + uiid.prefab;
+            const bundle = uiid.bundle ?? resLoader.defaultBundleName;
+            key = bundle + '_' + uiid.prefab;
             config = gui.internal.getConfig(key);
             if (config == null) {
-                config = uiid;
-                gui.internal.setConfig(key, uiid);
+                config = { ...uiid, bundle };
+                gui.internal.setConfig(key, config);
             }
         }
         // 界面对象 - 配合gui.register使用
@@ -216,19 +225,17 @@ export class LayerManager {
 
     /**
      * 打开一个窗口
-     * @param uiid          窗口唯一编号（编号 / 配置对象 / gui.register 注册的组件类）
+     * @param uiid          窗口唯一编号：@view / gui.register 注册的组件类（推荐）、配置对象，或 oops.gui.init 登记的编号
      * @param param         窗口参数
      * @returns 界面节点；加载途中被移除、或模式窗口排队时被移除，兑现为 null；界面未注册或界面层不存在时 reject
      * @example
-     * const param: UIParam = {
+     * // 要拿组件实例时优先用 oops.gui.openView(VC_Shop_Main, data)；只要节点、或要 onRemoved 等回调时用 open
+     * const node = await oops.gui.open(VC_Shop_Main, {
      *     data: { from: 'home' },
-     *     onAdded: (node: Node, params: any) => {
-     *         const comp = node.getComponent(LoadingViewComp);
-     *     },
-     *     onRemoved: (node: Node, params: any) => {},
-     * };
-     * const node = await oops.gui.open(UIID.Loading, param);
-     * // 按组件类打开、要拿组件实例时优先用 oops.gui.openView(LoadingViewComp, data)
+     *     onRemoved: (node: Node, data: any) => { },
+     * });
+     * // 配置对象（没写 bundle 用默认资源包）；oops.gui.init 登记过的编号也可以：oops.gui.open(UIID.Loading)
+     * oops.gui.open({ layer: LayerType.Dialog, prefab: 'common/prefab/alert', mask: true });
      */
     open(uiid: Uiid, param?: UIParam): Promise<Node | null> {
         const info = this.getInfo(uiid);
@@ -251,17 +258,18 @@ export class LayerManager {
     }
 
     /**
-     * 按组件类打开界面，返回界面上的该组件（类型安全版 open）
-     * @param ctor  用 gui.register / @view 注册的界面组件类
+     * 按组件类打开界面，返回界面上的该组件（类型安全版 open，推荐写法）
+     * @param ctor  用 @view / gui.register 注册的界面组件类（GameComponent、CCView 或普通 cc.Component 均可）
      * @param data  传给界面 onAdded(data) 的参数，类型从组件的 onAdded 第一个参数推断
      * @param opts  其余打开参数（preload、onAdded、onBeforeRemove、onRemoved）
      * @returns 界面组件；加载途中被移除或预制上没有该组件时为 null；界面未注册时 reject
      * @example
-     * const view = await oops.gui.openView(DemoGuiPop, { title: '提示' });
+     * // @view('VC_Shop_Main', { layer: LayerType.UI, prefab: 'gui/shop/VC_Shop_Main' })
+     * const view = await oops.gui.openView(VC_Shop_Main, { tab: 1 });
      * view?.refresh();
      */
-    async openView<T extends GameComponent>(
-        ctor: OopsFramework.GameComponentCtor<T>,
+    async openView<T extends Component>(
+        ctor: ViewComponentCtor<T>,
         data?: ViewData<T>,
         opts?: Omit<UIParam, 'data'>
     ): Promise<T | null> {
@@ -274,27 +282,31 @@ export class LayerManager {
 
     /**
      * 按组件类关闭界面（等同 remove(ctor)）
-     * @param ctor 用 gui.register / @view 注册的界面组件类
+     * @param ctor 用 @view / gui.register 注册的界面组件类
+     * @example
+     * oops.gui.closeView(VC_Shop_Main);
      */
-    closeView(ctor: OopsFramework.GameComponentCtor): void {
+    closeView(ctor: ViewComponentCtor): void {
         this.remove(ctor);
     }
 
     /**
      * 按组件类取已打开界面上的该组件
-     * @param ctor 用 gui.register / @view 注册的界面组件类
+     * @param ctor 用 @view / gui.register 注册的界面组件类
      * @returns 界面组件；没打开、还在加载或未注册时为 null
+     * @example
+     * oops.gui.getView(VC_Shop_Main)?.refresh();
      */
-    getView<T extends GameComponent>(ctor: OopsFramework.GameComponentCtor<T>): T | null {
+    getView<T extends Component>(ctor: ViewComponentCtor<T>): T | null {
         const node = this.get(ctor);
         return node?.getComponent(ctor) ?? null;
     }
 
     /**
      * 按组件类判断界面是否已打开（节点已创建；还在加载中为 false，用 has 判断「打开或加载中」）
-     * @param ctor 用 gui.register / @view 注册的界面组件类
+     * @param ctor 用 @view / gui.register 注册的界面组件类
      */
-    isViewOpen(ctor: OopsFramework.GameComponentCtor): boolean {
+    isViewOpen(ctor: ViewComponentCtor): boolean {
         return this.get(ctor) != null;
     }
 
@@ -319,9 +331,9 @@ export class LayerManager {
 
     /**
      * 移除指定标识的窗口（未注册时警告后返回）
-     * @param uiid         窗口唯一标识
+     * @param uiid         窗口唯一标识（组件类 / 配置对象 / 编号，同 open）
      * @example
-     * oops.gui.remove(UIID.Loading);
+     * oops.gui.remove(VC_Shop_Main);   // 按组件类关闭也可以写 oops.gui.closeView(VC_Shop_Main)
      */
     remove(uiid: Uiid) {
         const r = this.resolve(uiid, '移除');
@@ -332,7 +344,7 @@ export class LayerManager {
      * 清理指定界面的缓存（未注册时警告后返回）
      * @param uiid         窗口唯一标识
      * @example
-     * oops.gui.removeCache(UIID.Loading);
+     * oops.gui.removeCache(VC_Shop_Main);
      */
     removeCache(uiid: Uiid) {
         const r = this.resolve(uiid, '清理缓存');
@@ -385,7 +397,7 @@ export class LayerManager {
      * 是否存在指定标识的窗口（打开中或加载中；未注册返回 false）
      * @param uiid 窗口唯一标识
      * @example
-     * oops.gui.has(UIID.Loading);
+     * if (!oops.gui.has(VC_Shop_Main)) await oops.gui.openView(VC_Shop_Main);
      */
     has(uiid: Uiid): boolean {
         const r = this.resolve(uiid);
@@ -396,7 +408,7 @@ export class LayerManager {
      * 界面缓存中是否存在指定标识的窗口（用于 destroy: false 的界面；未注册时警告并返回 false）
      * @param uiid 窗口唯一标识
      * @example
-     * oops.gui.hasCache(UIID.Loading);
+     * oops.gui.hasCache(VC_Shop_Main);
      */
     hasCache(uiid: Uiid): boolean {
         const r = this.resolve(uiid, '查询缓存');
@@ -407,7 +419,7 @@ export class LayerManager {
      * 已打开窗口的节点；没开、预制还在下载、未注册都给 null（下载中 {@link has} 已为真）
      * @param uiid 窗口唯一标识
      * @example
-     * oops.gui.get(UIID.Loading)?.getChildByName('bg');
+     * oops.gui.get(VC_Shop_Main)?.getChildByName('bg');
      */
     get(uiid: Uiid): Node | null {
         const r = this.resolve(uiid);

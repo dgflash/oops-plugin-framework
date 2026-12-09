@@ -19,42 +19,27 @@ import { GameComponent } from './GameComponent';
  * 1. 网络游戏，优先有数据对象，然后创建视图对象，当释放视图组件时，部分场景不希望释放数据对象
  *
  * 推荐用 `@view(name, config)`（独立界面）或 `@view.part(name, prefabPath)`（挂在实体上的预制）一次完成
- * ccclass + gui.register / prefab.register + ecs.register，见 module/decorator/ViewDecorator.ts。下面的老写法仍可用。
+ * ccclass + gui.register / prefab.register + ecs.register，见 module/decorator/ViewDecorator.ts。
+ * 补充：老写法 `@ccclass + @ecs.register(名, false)`（配合 gui.register 或 oops.gui.init 编号表）仍可用，同一个类不要和 @view 混用。
  *
  * @example
-// 不使用 MVVM 的组件
-@ccclass('RoleViewComp')
-@ecs.register('RoleView', false)
-export class RoleViewComp extends CCView<Role> {
-    @property({ type: sp.Skeleton, tooltip: '角色动画' })
-    spine: sp.Skeleton = null!;
-
-    onLoad(){
-        super.onLoad();
-    }
-}
-
-// 使用 MVVM 的组件
-@ccclass('LoadingViewComp')
-@ecs.register('LoadingView', false)
-export class LoadingViewComp extends CCView<Initialize> {
-    protected mvvm = true;  // 启用 MVVM 功能
-
-    data: LoadingData = {
-        finished: 0,
-        total: 0,
-        progress: "0",
-        prompt: ""
-    };
-
-    onLoad(){
-        super.onLoad();
-    }
-
-    reset(): void {
-        // 重置逻辑
-    }
-}
+ * ```ts
+ * // 界面：由所属模块的业务 this.ent.addUi(VC_Role_Info) 打开、removeUi 关闭
+ * @view('VC_Role_Info', { layer: LayerType.UI, prefab: 'gui/role/VC_Role_Info' })
+ * export class VC_Role_Info extends CCView<Role> {
+ *     protected mvvm = true;   // 需要 MVVM 时启用，data 里的字段可被 VM 组件绑定
+ *     protected data = { name: '', level: 0 };
+ *
+ *     protected onLoad() {
+ *         super.onLoad();
+ *         this.button.on('btn_upgrade', this.onUpgrade);   // 按钮显式绑定，逻辑交给本模块业务
+ *     }
+ *
+ *     private onUpgrade() { this.ent.getBusiness(B_Role_Upgrade).upgrade(); }
+ *
+ *     reset(): void { }
+ * }
+ * ```
  */
 export abstract class CCView<T extends CCEntity> extends GameComponent implements ecs.IComp {
     static tid = -1;

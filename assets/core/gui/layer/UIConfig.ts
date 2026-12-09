@@ -5,26 +5,21 @@ import { LayerCustomType, LayerType } from './LayerEnum';
  * 界面配置结构体
  * @help    https://gitee.com/dgflash/oops-framework/wikis/pages?sort_id=12037986&doc_id=2873565
  * 推荐用 `@view(name, { layer, prefab, bundle })` 直接把配置写在界面组件上（module/decorator/ViewDecorator.ts），
- * 再用 `oops.gui.openView(组件类, data)` 打开；下面按 UIID 配置的老写法仍可用（需 oops.gui.init(UIConfigData)）。
+ * 再用 `oops.gui.openView(组件类, data)` 打开、`oops.gui.closeView(组件类)` 关闭。
+ * 补充：也可以直接把配置对象传给 `oops.gui.open(config)`（没写 bundle 时用默认资源包），
+ * 或用编号表 `oops.gui.init({ [UIID.Loading]: config })` 登记后按编号打开（老写法，仍可用）。
  * @example
-// 界面唯一标识
-export enum UIID {
-    Loading = 1,
-    Window,
-    Netinstable
-}
-
-// 打开界面方式1
-export var UIConfigData: { [key: number]: UIConfig } = {
-    [UIID.Loading]: { layer: LayerType.UI, prefab: "loading/prefab/loading", bundle: "resources" },
-    [UIID.Netinstable]: { layer: LayerType.PopUp, prefab: "common/prefab/netinstable" },
-    [UIID.Window]: { layer: LayerType.Dialog, prefab: "common/prefab/window" }
-}
-
-// 打开界面方式2
-export class InitializeUIConfig {
-    static Loading = { layer: LayerType.UI, prefab: "gui/loading/loading" }
-}
+ * ```ts
+ * // 推荐：配置写在界面组件上
+ * @view('VC_Shop_Main', { layer: LayerType.UI, prefab: 'gui/shop/VC_Shop_Main' })
+ * export class VC_Shop_Main extends GameComponent { }
+ *
+ * await oops.gui.openView(VC_Shop_Main);
+ * oops.gui.closeView(VC_Shop_Main);
+ *
+ * // 补充：配置对象直接打开
+ * oops.gui.open({ layer: LayerType.Dialog, prefab: 'common/prefab/alert', mask: true });
+ * ```
  */
 export interface UIConfig {
     /** -----公共属性----- */

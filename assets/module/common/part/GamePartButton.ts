@@ -1,11 +1,12 @@
 import type { EventTouch } from 'cc';
 import { Button, EventHandler, Node, Toggle } from 'cc';
 import { DEBUG, DEV } from 'cc/env';
+import ButtonSimple from '../../../libs/gui/button/ButtonSimple';
 import type { GameComponent } from '../GameComponent';
 import { GamePartBase } from '../GamePartBase';
 
-/** 按钮点击回调（this 绑定为宿主组件，参数为被点的 Button） */
-export type ButtonClickHandler = (button: Button) => void;
+/** 按钮点击回调（this 绑定为宿主组件，参数为被点的 cc.Button，节点按钮时为 ButtonSimple） */
+export type ButtonClickHandler = (button: Button | ButtonSimple) => void;
 
 /** {@link GamePartButton.on} 的选项 */
 export interface ButtonOnOptions {
@@ -43,15 +44,16 @@ export class GamePartButton extends GamePartBase {
     private bindings: Set<() => void> | null = null;
 
     /**
-     * 绑定按钮点击（推荐写法）
+     * 绑定按钮点击（推荐写法），支持 cc.Button 和框架节点按钮 ButtonSimple（及其子类）
      * @param target  按钮节点，或相对宿主根节点的路径（如 'top/btn_close'；'' 表示宿主根节点）
      * @param handler 点击回调，this 绑定为宿主组件
      * @param opts    防连点 / 只响应一次 / 点击音效
      * @returns 解绑函数；宿主组件销毁时也会自动解绑
-     * @throws 开发版（DEBUG / DEV）找不到节点或节点上没有 Button 组件时抛错并报完整路径；发布版只警告
+     * @throws 开发版（DEBUG / DEV）找不到节点、或节点上既没有 Button 也没有 ButtonSimple 时抛错并报完整路径；发布版只警告
      * @example
      * this.button.on('btn_close', this.onClose);
      * this.button.on('panel/btn_buy', this.onBuy, { debounce: true, sound: 'audio/click' });
+     * this.button.on('layout/btn_simple', this.onSimple);   // ButtonSimple 节点按钮写法相同
      */
     on(target: string | Node, handler: ButtonClickHandler, opts?: ButtonOnOptions): () => void {
         const root = this.comp.node;
@@ -66,9 +68,16 @@ export class GamePartButton extends GamePartBase {
             node = target;
         }
 
-        const button = node.getComponent(Button);
-        if (!button) {
-            return this.fail(`节点上没有 Button 组件：${pathOf(node)}`);
+        // cc.Button 优先；没有时认节点按钮 ButtonSimple（getComponent 按类查找，子类也能命中）
+        let eventType: string;
+        if (node.getComponent(Button)) {
+            eventType = Button.EventType.CLICK;
+        }
+        else if (node.getComponent(ButtonSimple)) {
+            eventType = ButtonSimple.EventType.CLICK;
+        }
+        else {
+            return this.fail(`节点上没有 Button / ButtonSimple 组件：${pathOf(node)}`);
         }
 
         const interval = opts?.debounce === true ? DEFAULT_DEBOUNCE : (typeof opts?.debounce === 'number' ? opts.debounce : 0);
@@ -77,7 +86,7 @@ export class GamePartButton extends GamePartBase {
         const comp = this.comp;
         let last = -Infinity;
 
-        const listener = (btn: Button) => {
+        const listener = (btn: Button | ButtonSimple) => {
             if (interval > 0) {
                 const now = Date.now();
                 if (now - last < interval) return;
@@ -92,10 +101,10 @@ export class GamePartButton extends GamePartBase {
         const off = () => {
             if (!this.bindings || !this.bindings.has(off)) return;
             this.bindings.delete(off);
-            if (bindNode.isValid) bindNode.off(Button.EventType.CLICK, listener);
+            if (bindNode.isValid) bindNode.off(eventType, listener);
         };
 
-        bindNode.on(Button.EventType.CLICK, listener);
+        bindNode.on(eventType, listener);
         (this.bindings ??= new Set()).add(off);
         return off;
     }

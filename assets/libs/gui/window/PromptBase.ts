@@ -1,4 +1,6 @@
-import { _decorator } from 'cc';
+import type { Node } from 'cc';
+import { Button, Toggle, _decorator } from 'cc';
+import ButtonSimple from '../button/ButtonSimple';
 import { GameComponent } from 'db://oops-framework/module/common/GameComponent';
 import { LanguageLabel } from '../language/LanguageLabel';
 
@@ -95,7 +97,21 @@ export class PromptBase extends GameComponent {
     }
 
     protected onLoad(): void {
-        this.button.bind();
+        // 按节点名显式绑定：btnOk / btnCancel / btnClose 可以在任意层级，没有的就跳过（如 alert 没有取消按钮）
+        const handlers: Record<string, () => void> = {
+            btnOk: this.btnOk,
+            btnCancel: this.btnCancel,
+            btnClose: this.btnClose,
+        };
+        const walk = (node: Node) => {
+            const handler = handlers[node.name];
+            // Toggle 也带 Button 组件，跳过，避免和它在编辑器里配置的 checkEvents 冲突
+            if (handler && !node.getComponent(Toggle) && (node.getComponent(Button) || node.getComponent(ButtonSimple))) {
+                this.button.on(node, handler);
+            }
+            for (const child of node.children) walk(child);
+        };
+        walk(this.node);
     }
 
     /** 确认按钮点击事件 */
